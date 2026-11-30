@@ -74,7 +74,7 @@ final class HotspotController extends Controller
         if (!Auth::canRouter($id)) {
             throw new \App\Core\HttpException(403);
         }
-        $sdk = (string) file_get_contents(HotspotSdk::sdkPath());
+        $sdk = HotspotSdk::served();
         $config = HotspotSdk::configJs($router);
         $slug = preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) $router['name']) ?: 'router-' . $id;
         $slug = trim($slug, '-') ?: 'router-' . $id;
@@ -85,7 +85,7 @@ final class HotspotController extends Controller
         $tmp = temp_file('snzip');
         $zip = new \ZipArchive();
         $zip->open($tmp, \ZipArchive::OVERWRITE);
-        $zip->addFromString(HotspotSdk::SDK_FILE, $sdk);
+        $zip->addFromString(HotspotSdk::sdkName(), $sdk);
         $zip->addFromString(HotspotSdk::CONFIG_FILE, $config);
         $zip->close();
         $content = (string) file_get_contents($tmp);

@@ -8,9 +8,17 @@
  *   SNHotspot.login({ code: ..., password: ..., linkLogin: '$(link-login-only)',
  *                     linkOrig: '$(link-orig)', chapId: '$(chap-id)', chapChallenge: '$(chap-challenge)',
  *                     mac: '$(mac)', ip: '$(ip)', onError: fn, onLoading: fn });
+ *
+ * الربط التلقائي (اختياري، لا يعمل إلا إذا طلبته الصفحة):
+ *   SNHotspot.auto();                      يجد نموذج MikroTik وحقل الكود وكلمة المرور وحده
+ *   SNHotspot.auto({ form: '#f', code: '#c', password: '#p', submit: '#go', error: '#msg' });
+ *   أو من الصفحة قبل تحميل المكتبة: SN_CONFIG.auto = true;
  */
 (function (window, document) {
   'use strict';
+
+  // تحميل المكتبة مرتين في الصفحة نفسها لا يعيد تشغيلها (لا ربط مزدوج ولا إعلانات مكررة)
+  if (window.SNHotspot && window.SNHotspot.version) { return; }
 
   var cfg = window.SN_CONFIG || {};
   var TIMEOUT = (cfg.timeout || 8) * 1000;
@@ -356,6 +364,235 @@
     return parts.length ? parts.join(' و') : 'أقل من دقيقة';
   }
 
+  // ------------------------------------------------------------------
+  // الربط التلقائي بنموذج MikroTik (اختياري: SNHotspot.auto() أو SN_CONFIG.auto من الصفحة)
+  // ------------------------------------------------------------------
+  var autoState = null;
+
+  function onReady(fn) {
+    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', fn); } else { fn(); }
+  }
+
+  function q(sel) {
+    if (!sel || typeof sel !== 'string') { return sel && sel.nodeType === 1 ? sel : null; }
+    try { return document.querySelector(sel); } catch (e) { return null; }
+  }
+
+  function inputType(el) {
+    return String(el.getAttribute('type') || 'text').toLowerCase();
+  }
+
+  // حقل يكتب فيه الزبون (لا المخفي ولا الأزرار)
+  function isTyping(el) {
+    if (!el) { return false; }
+    if (el.tagName === 'TEXTAREA') { return true; }
+    if (el.tagName !== 'INPUT') { return false; }
+    var t = inputType(el);
+    return t === 'text' || t === 'tel' || t === 'number' || t === 'email' || t === 'search' || t === 'password';
+  }
+
+  function first(root, sel, test) {
+    if (!root) { return null; }
+    var list = root.querySelectorAll(sel);
+    for (var i = 0; i < list.length; i++) {
+      if (!test || test(list[i])) { return list[i]; }
+    }
+    return null;
+  }
+
+  function sameUrl(a, b) {
+    a = String(a || '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+    b = String(b || '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+    return a !== '' && a === b;
+  }
+
+  /** نموذج الدخول: action يساوي $(link-login-only)، أو name="login"، أو فيه حقل username ظاهر */
+  function findForm() {
+    var mt = window.SN_MT || {};
+    var best = null, bestScore = 0;
+    for (var i = 0; i < document.forms.length; i++) {
+      var f = document.forms[i];
+      var user = first(f, 'input[name="username"]', function (el) { return inputType(el) !== 'hidden'; });
+      var typing = first(f, 'input, textarea', function (el) { return isTyping(el) && inputType(el) !== 'password'; });
+      if (!typing) { continue; }
+      var score = 1;
+      if (mt.linkLogin && (sameUrl(f.getAttribute('action'), mt.linkLogin) || sameUrl(f.action, mt.linkLogin))) { score += 3; }
+      if (String(f.getAttribute('name') || '').toLowerCase() === 'login') { score += 2; }
+      if (user) { score += 3; }
+      if (first(f, 'input[type="password"]')) { score += 1; }
+      if (score > bestScore) { best = f; bestScore = score; }
+    }
+    return best;
+  }
+
+  function findCode(form) {
+    var root = form || document;
+    return first(root, 'input[name="username"]', function (el) { return isTyping(el) && inputType(el) !== 'password'; })
+      || first(root, 'input, textarea', function (el) { return isTyping(el) && inputType(el) !== 'password'; });
+  }
+
+  function findPassword(form) {
+    if (!form) { return null; }
+    return first(form, 'input[type="password"]') || first(form, 'input[name="password"]', function (el) { return isTyping(el); });
+  }
+
+  function findSubmit(form) {
+    if (!form) { return null; }
+    return first(form, 'button[type="submit"], input[type="submit"], input[type="image"]')
+      || first(form, 'button', function (el) { return !el.getAttribute('type'); });
+  }
+
+  function hasClass(el, c) { return (' ' + (el.className || '') + ' ').indexOf(' ' + c + ' ') !== -1; }
+  function addClass(el, c) { if (!hasClass(el, c)) { el.className = (el.className ? el.className + ' ' : '') + c; } }
+  function removeClass(el, c) { el.className = (' ' + (el.className || '') + ' ').replace(' ' + c + ' ', ' ').replace(/^\s+|\s+$/g, ''); }
+
+  function shown(el) {
+    return !!(el && (el.offsetWidth || el.offsetHeight || (el.getClientRects && el.getClientRects().length)));
+  }
+
+  // إظهار حقل مخفي (حقل كلمة المرور حين يطلبها الكرت)
+  function reveal(el) {
+    for (var n = el; n && n !== document.body; n = n.parentNode) {
+      if (n.nodeType !== 1) { continue; }
+      if (n.hasAttribute('hidden')) { n.removeAttribute('hidden'); }
+      if (n.style && n.style.display === 'none') { n.style.display = ''; }
+    }
+  }
+
+  var autoStyled = false;
+  function autoStyle() {
+    if (autoStyled) { return; }
+    autoStyled = true;
+    var css = '.sn-error{margin:10px 0;padding:10px 12px;border-radius:10px;background:#fef2f2;color:#b42318;border:1px solid #fecdca;'
+      + 'font-size:14px;line-height:1.6;text-align:center;direction:rtl;animation:snErrIn .25s ease}'
+      + '@keyframes snErrIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}'
+      + '.sn-busy{opacity:.65;cursor:progress}'
+      + '@media (prefers-reduced-motion:reduce){.sn-error{animation:none}}';
+    var tag = document.createElement('style');
+    tag.appendChild(document.createTextNode(css));
+    (document.head || document.documentElement).appendChild(tag);
+  }
+
+  function insertAfter(ref, node) {
+    if (ref && ref.parentNode) { ref.parentNode.insertBefore(node, ref.nextSibling); }
+  }
+
+  function bindAuto(o) {
+    var st = autoState;
+    var code = q(o.code);
+    var form = q(o.form);
+    if (code && !isTyping(code)) { code = null; }
+    if (!form && code && code.form) { form = code.form; }
+    if (!form) { form = findForm(); }
+    if (!code) { code = findCode(form); }
+    if (!code) { st.bound = false; return; }
+    if (!form && code.form) { form = code.form; }
+    var pass = q(o.password);
+    if (!pass || !isTyping(pass)) { pass = findPassword(form || code.form); }
+    var submit = q(o.submit) || findSubmit(form);
+    var box = null, ownBox = false;
+    st.form = form; st.code = code; st.password = pass; st.submit = submit; st.bound = true;
+
+    // مكان الإعلانات الذي أضافه النظام: بعد العنصر المختار أو بعد نموذج الدخول
+    var ads = document.getElementById('sn-ads');
+    if (ads && ads.hasAttribute('data-sn-move')) {
+      insertAfter(q(o.adsAfter) || form || code, ads);
+    }
+
+    function errorBox() {
+      if (box) { return box; }
+      box = q(o.error) || q('[data-sn-error]') || document.getElementById('error') || q('.error');
+      if (!box) {
+        autoStyle();
+        box = document.createElement('div');
+        box.className = 'sn-error';
+        box.setAttribute('data-sn-error', '');
+        box.style.display = 'none';
+        ownBox = true;
+        if (submit && (!form || form.contains(submit))) { insertAfter(submit, box); } else if (form) { form.appendChild(box); } else { insertAfter(code, box); }
+      }
+      return box;
+    }
+
+    function clearError() {
+      if (!box) { return; }
+      box.textContent = '';
+      if (ownBox) { box.style.display = 'none'; }
+    }
+
+    function showError(err) {
+      var b = errorBox();
+      b.textContent = err.message;
+      b.removeAttribute('hidden');
+      if (b.style.display === 'none') { b.style.display = ''; }
+      b.setAttribute('role', 'alert');
+      if (err.needPassword && pass) {
+        reveal(pass);
+        try { pass.focus(); } catch (e) {}
+      } else {
+        try { code.focus(); } catch (e) {}
+      }
+      if (o.onError) { o.onError(err); }
+    }
+
+    function setBusy(on) {
+      st.busy = on;
+      if (submit) {
+        autoStyle();
+        if (on) { addClass(submit, 'sn-busy'); submit.setAttribute('aria-busy', 'true'); } else { removeClass(submit, 'sn-busy'); submit.removeAttribute('aria-busy'); }
+        if ('disabled' in submit) { submit.disabled = !!on; }
+      }
+      if (o.onLoading) { o.onLoading(on); }
+    }
+
+    function go(e) {
+      if (e) {
+        if (e.preventDefault) { e.preventDefault(); }
+        if (e.stopPropagation) { e.stopPropagation(); }
+      }
+      if (st.busy) { return; }
+      clearError();
+      login({
+        code: code.value,
+        password: pass ? pass.value : '',
+        onLoading: setBusy,
+        onError: showError,
+        onSuccess: o.onSuccess
+      });
+    }
+    st.go = go;
+
+    // مرحلة الالتقاط: قبل onSubmit="return doLogin()" وأي معالج في الصفحة، فلا يتكرر الدخول
+    document.addEventListener('submit', function (e) {
+      var t = e.target;
+      if (t && (t === form || (t.contains && t.contains(code)))) { go(e); }
+    }, true);
+    document.addEventListener('click', function (e) {
+      if (!submit) { return; }
+      for (var t = e.target; t && t !== document; t = t.parentNode) {
+        if (t === submit) { go(e); return; }
+      }
+    }, true);
+    document.addEventListener('keydown', function (e) {
+      var k = e.keyCode || e.which;
+      if (k === 13 && (e.target === code || (pass && e.target === pass))) { go(e); }
+    }, true);
+    // الرجوع إلى الصفحة من ذاكرة المتصفح: الزر يعود جاهزاً
+    window.addEventListener('pageshow', function () { if (st.busy) { setBusy(false); } });
+    if (shown(code) && o.focus) { try { code.focus(); } catch (e) {} }
+  }
+
+  /**
+   * ربط نموذج صفحة MikroTik بالنظام تلقائياً. الخيارات (كلها اختيارية): form, code, password, submit, error
+   * (محدِّدات CSS)، adsAfter (مكان الإعلانات)، onLoading، onError، onSuccess.
+   */
+  function auto(o) {
+    if (autoState) { return autoState; }
+    autoState = { options: o || {}, busy: false, bound: null };
+    onReady(function () { bindAuto(autoState.options); });
+    return autoState;
+  }
+
   // عنصر الإعلانات في الصفحة (<div id="sn-ads"></div>) يُملأ تلقائياً
   function autoAds() {
     var box = document.getElementById('sn-ads');
@@ -364,9 +601,10 @@
   if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', autoAds); } else { autoAds(); }
 
   window.SNHotspot = {
-    version: '1.2.0',
+    version: '1.3.0',
     config: cfg,
     login: login,
+    auto: auto,
     status: status,
     info: info,
     ads: ads,
@@ -377,4 +615,7 @@
     formatBytes: formatBytes,
     formatDuration: formatDuration
   };
+
+  // طلب الربط التلقائي من الصفحة نفسها (sn-config.js لا يضعه أبداً)
+  if (cfg.auto) { auto(typeof cfg.auto === 'object' ? cfg.auto : {}); }
 })(window, document);

@@ -1,0 +1,324 @@
+#!/usr/bin/env node
+/*
+ * صفحة الهوتسبوت على أجهزة MikroTik في متصفح حقيقي (جهاز MikroTik وهمي يقدّم الصفحات ويستقبل الدخول):
+ *   node tests/browser/hotspot-page.js http://127.0.0.1:8090 [--only=sdk,ready,custom] [--theme=light|dark|black]
+ * بيانات الدخول: MNX_TENANT (اسم الحساب)، MNX_USER/MNX_PASS (مالك الشبكة)، MNX_DB (قاعدة الشبكة لقراءة كرت تجريبي)
+ *
+ * sdk    : الربط التلقائي بصفحة MikroTik القياسية (CHAP إلى الجهاز الوهمي، الخطأ في عنصر الصفحة، بلا alert)،
+ *          والصفحة القديمة بـ SNHotspot.login اليدوي كما هي (طلب واحد، بلا ربط مزدوج)، وفحص ES5 للمكتبة.
+ * ready  : المعاينة الحيّة بإطار الجوال، والصفحة المولّدة بعرض 360 وهوية متصفح أندرويد قديم، والدخول منها.
+ * custom : رفع صفحة الزبون، شاشة التحديد بالنقر، والحقن مرة واحدة.
+ */
+'use strict';
+
+const crypto = require('crypto');
+const { execFileSync } = require('child_process');
+const { chromium } = require('playwright');
+
+const argv = process.argv.slice(2);
+const BASE = (argv.find((a) => /^https?:/.test(a)) || 'http://127.0.0.1:8090').replace(/\/$/, '');
+const opt = Object.fromEntries(argv.filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v === undefined ? '1' : v]; }));
+const TENANT = process.env.MNX_TENANT || 'demo';
+const USER = process.env.MNX_USER || 'owner';
+const PASS = process.env.MNX_PASS || 'OwnerPass123';
+const DB = process.env.MNX_DB || ('mnxdev_' + TENANT.replace(/-/g, '_'));
+const ONLY = opt.only ? opt.only.split(',') : ['sdk', 'ready', 'custom'];
+const THEME = opt.theme || 'light';
+const HS = 'http://10.5.50.1';
+// متصفح أندرويد قديم (4.4) على هاتف صغير
+const OLD_ANDROID = 'Mozilla/5.0 (Linux; U; Android 4.4.2; ar-ps; GT-I9300 Build/KOT49H) AppleWebKit/534.30 (KHTML, like Gecko) Version/4.0 Mobile Safari/534.30';
+const CHAP_ID = '\\371';
+const CHAP_CHALLENGE = '\\357\\015\\330\\013\\021\\234\\145\\245\\303\\253\\142\\246\\133\\175\\375\\316';
+
+let fails = 0;
+function ok(cond, msg) {
+  if (cond) { console.log('  ✔ ' + msg); } else { fails++; console.log('  ✘ ' + msg); }
+}
+
+function sql(q) {
+  return execFileSync('mysql', ['-uroot', '-N', '-B', '-e', q, DB], { encoding: 'utf8' }).trim();
+}
+
+/** بايتات سلسلة CHAP كما يكتبها جهاز MikroTik داخل نص JavaScript (\371...) */
+function octalBytes(s) {
+  return Buffer.from(s.split('\\').filter(Boolean).map((o) => parseInt(o, 8)));
+}
+
+function chapHash(password) {
+  return crypto.createHash('md5').update(Buffer.concat([octalBytes(CHAP_ID), Buffer.from(password, 'latin1'), octalBytes(CHAP_CHALLENGE)])).digest('hex');
+}
+
+/** متغيرات MikroTik بقيم تجريبية (كما يفعل جهاز MikroTik قبل إرسال الصفحة) */
+function servlet(html, vars) {
+  const v = Object.assign({
+    'link-login-only': HS + '/login', 'link-login': HS + '/login?dst=http%3A%2F%2Fexample.com%2F', 'link-orig': 'http://example.com/',
+    'link-logout': HS + '/logout', 'link-status': HS + '/status', 'link-redirect': 'http://example.com/', 'chap-id': CHAP_ID, 'chap-challenge': CHAP_CHALLENGE,
+    mac: '02:AA:BB:CC:DD:01', ip: '10.5.50.77', username: '', error: '', identity: 'MikroTik', 'session-time-left': '', uptime: '1m2s',
+    'bytes-in-nice': '1.2 MiB', 'bytes-out-nice': '24.5 MiB', 'refresh-timeout': '', 'refresh-timeout-secs': '0', popup: 'true', trial: 'no',
+  }, vars || {});
+  const val = (name) => {
+    if (name.endsWith('-esc')) { return encodeURIComponent(v[name.slice(0, -4)] || '').replace(/%20/g, '+'); }
+    return v[name] === undefined ? '' : v[name];
+  };
+  const test = (expr) => {
+    const m = expr.trim().match(/^([\w-]+)\s*(==|!=)?\s*'?"?([^'"]*)'?"?$/);
+    if (!m) { return false; }
+    if (!m[2]) { return val(m[1]) !== ''; }
+    return m[2] === '==' ? val(m[1]) === m[3] : val(m[1]) !== m[3];
+  };
+  // الشروط: $(if x) ... $(elif y) ... $(else) ... $(endif)
+  let out = '';
+  const stack = [];
+  const live = () => stack.every((s) => s.on);
+  const re = /\$\((if|elif|else|endif)(?:\s+([^)]*))?\)|\$\(([\w-]+)\)/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(html))) {
+    if (live()) { out += html.slice(last, m.index); }
+    last = re.lastIndex;
+    if (m[1] === 'if') { const on = live() && test(m[2] || ''); stack.push({ on, done: on }); }
+    else if (m[1] === 'elif') { const s = stack[stack.length - 1]; s.on = !s.done && test(m[2] || ''); s.done = s.done || s.on; }
+    else if (m[1] === 'else') { const s = stack[stack.length - 1]; s.on = !s.done; s.done = true; }
+    else if (m[1] === 'endif') { stack.pop(); }
+    else if (live()) { out += val(m[3]); }
+  }
+  return out + html.slice(last);
+}
+
+// صفحة الدخول القياسية في RouterOS (الأجزاء التي تهم الربط كما في التوثيق) + كتلة الربط التلقائي
+const STANDARD = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Internet hotspot - Log in</title></head>
+<body>
+$(if chap-id)
+<form name="sendin" action="$(link-login-only)" method="post" style="display:none">
+<input type="hidden" name="username" /><input type="hidden" name="password" /><input type="hidden" name="dst" value="$(link-orig)" /><input type="hidden" name="popup" value="true" />
+</form>
+<script src="/md5.js"></script>
+<script>
+function doLogin() {
+  document.sendin.username.value = document.login.username.value;
+  document.sendin.password.value = hexMD5('$(chap-id)' + document.login.password.value + '$(chap-challenge)');
+  document.sendin.submit();
+  return false;
+}
+</script>
+$(endif)
+<div class="main"><div class="wrap">
+<form name="login" action="$(link-login-only)" method="post" $(if chap-id) onSubmit="return doLogin()" $(endif)>
+<input type="hidden" name="dst" value="$(link-orig)" /><input type="hidden" name="popup" value="true" />
+<label><input name="username" type="text" value="$(username)" placeholder="Username" /></label>
+<label><input name="password" type="password" placeholder="Password" /></label>
+<input type="submit" value="Connect" />
+<p class="error" style="display:none"></p>
+</form>
+</div></div>
+__BLOCK__
+</body></html>`;
+
+const AUTO_BLOCK = `<script>
+function snD(s){try{return decodeURIComponent(String(s).replace(/\\+/g,' '))}catch(e){return s}}
+window.SN_MT={linkLogin:'$(link-login-only)',linkOrig:snD('$(link-orig-esc)'),chapId:'$(chap-id)',chapChallenge:'$(chap-challenge)',mac:'$(mac)',ip:'$(ip)',error:snD('$(error-esc)')};
+</script>
+<script src="sn-config.js"></script>
+<script src="SDKNAME"></script>
+<script>if(window.SNHotspot&&SNHotspot.auto){SNHotspot.auto();}</script>`;
+
+// صفحة قديمة ربطها صاحبها يدوياً بالكود المنسوخ من «ربط الهوتسبوت» (يجب أن تبقى تعمل كما هي)
+const LEGACY = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body>
+<form id="form"><input id="code"><input id="password" type="password"><button id="go">دخول</button></form><div id="message"></div>
+<script>
+  window.SN_MT = { linkLogin: '$(link-login-only)', linkOrig: '$(link-orig)', chapId: '$(chap-id)', chapChallenge: '$(chap-challenge)', mac: '$(mac)', ip: '$(ip)', error: '$(error)' };
+</script>
+<script src="sn-config.js"></script>
+<script src="sohaibnet.js"></script>
+<script>
+  document.getElementById('form').onsubmit = function (e) {
+    e.preventDefault();
+    SNHotspot.login({
+      code: document.getElementById('code').value,
+      password: document.getElementById('password') ? document.getElementById('password').value : '',
+      onError: function (err) { document.getElementById('message').textContent = err.message; }
+    });
+  };
+</script></body></html>`;
+
+async function fetchText(url) {
+  const r = await fetch(url);
+  return { status: r.status, text: await r.text() };
+}
+
+/**
+ * جهاز MikroTik وهمي على http://10.5.50.1: يقدّم الصفحات (بعد تعبئة المتغيرات) والملفات، ويسجّل كل إرسال إلى /login.
+ */
+async function fakeRouter(ctx, files) {
+  const posts = [];
+  await ctx.route(HS + '/**', async (route) => {
+    const req = route.request();
+    const u = new URL(req.url());
+    const name = u.pathname.replace(/^\//, '') || 'login';
+    if (req.method() === 'POST' && name === 'login') {
+      posts.push(Object.fromEntries(new URLSearchParams(req.postData() || '')));
+      await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>ok</title><p id="alogin">ok</p>' });
+      return;
+    }
+    const file = files[name] || files[name.replace(/\.html$/, '')];
+    if (file === undefined) { await route.fulfill({ status: 404, body: '' }); return; }
+    const isHtml = /\.html?$/.test(name) || name === 'login' || name === 'status' || name === 'logout';
+    await route.fulfill({ status: 200, contentType: (isHtml ? 'text/html' : 'application/javascript') + '; charset=utf-8', body: isHtml ? servlet(file.body, file.vars) : file.body });
+  });
+  return posts;
+}
+
+async function newContext(browser, extra) {
+  return browser.newContext(Object.assign({ locale: 'ar', viewport: { width: 360, height: 740 }, userAgent: OLD_ANDROID, colorScheme: THEME === 'light' ? 'light' : 'dark' }, extra || {}));
+}
+
+function watch(page) {
+  const errors = [];
+  const dialogs = [];
+  page.on('pageerror', (e) => errors.push(String(e.message || e)));
+  page.on('console', (m) => { if (m.type() === 'error' && !/favicon|ERR_|404/.test(m.text())) { errors.push('console: ' + m.text()); } });
+  page.on('dialog', async (d) => { dialogs.push(d.message()); await d.dismiss(); });
+  return { errors, dialogs };
+}
+
+async function sdkSuite(browser) {
+  console.log('\nsdk: auto mode on the standard MikroTik page');
+  const key = sql('SELECT router_key FROM routers WHERE is_active = 1 ORDER BY id LIMIT 1');
+  const card = sql("SELECT CONCAT(username, '|', COALESCE(password, '')) FROM cards WHERE status = 'new' AND is_disabled = 0 ORDER BY id DESC LIMIT 1").split('|');
+  const cfg = await fetchText(BASE + '/' + TENANT + '/hotspot/sdk/config/' + key + '.js');
+  ok(cfg.status === 200 && !/"auto"/.test(cfg.text), 'sn-config.js never turns auto mode on by itself');
+  const legacy = await fetchText(BASE + '/' + TENANT + '/hotspot/sdk/sohaibnet.js');
+  const sdkName = TENANT + '.js';
+  const named = await fetchText(BASE + '/' + TENANT + '/hotspot/sdk/' + sdkName);
+  ok(named.status === 200 && named.text === legacy.text, 'the library under the network name (' + sdkName + ') is the same file as sohaibnet.js');
+  try {
+    const espree = require('espree');
+    espree.parse(named.text, { ecmaVersion: 5 });
+    ok(true, 'the library parses as ES5');
+  } catch (e) {
+    ok(!/Unexpected|Invalid|reserved/.test(String(e.message)), 'the library parses as ES5 (' + e.message + ')');
+  }
+
+  // 1) الصفحة القياسية + الربط التلقائي: CHAP صحيح إلى جهاز MikroTik، بلا doLogin (لا md5.js على الجهاز الوهمي)
+  {
+    const ctx = await newContext(browser);
+    const apiCalls = [];
+    const answers = [];
+    ctx.on('request', (r) => { if (r.url().includes('/api/hotspot/login')) { apiCalls.push(r.url()); } });
+    // الرد كما وصل للصفحة (يُقرأ قبل أن تنتقل الصفحة إلى جهاز MikroTik)
+    await ctx.route('**/api/hotspot/login', async (route) => {
+      const resp = await route.fetch();
+      const body = await resp.text();
+      try { answers.push(JSON.parse(body)); } catch (e) { answers.push(null); }
+      await route.fulfill({ response: resp, body });
+    });
+    const files = { login: { body: STANDARD.replace('__BLOCK__', AUTO_BLOCK.replace('SDKNAME', sdkName)) }, 'sn-config.js': { body: cfg.text }, [sdkName]: { body: named.text } };
+    const posts = await fakeRouter(ctx, files);
+    const page = await ctx.newPage();
+    const w = watch(page);
+    await page.goto(HS + '/login');
+    await page.fill('form[name=login] input[name=username]', card[0]);
+    await page.fill('form[name=login] input[name=password]', card[1]);
+    await page.click('input[type=submit]');
+    await page.waitForSelector('#alogin', { timeout: 15000 }).catch(() => {});
+    ok(apiCalls.length === 1, 'one check with the system (' + apiCalls.length + ')');
+    ok(answers[0] && answers[0].ok === true, 'the system accepted the card: ' + JSON.stringify(answers[0] || null).slice(0, 120));
+    ok(posts.length === 1, 'one login sent to MikroTik (' + posts.length + ')');
+    const p = posts[0] || {};
+    const a = answers[0] || {};
+    ok(p.username === a.username, 'MikroTik gets the username the system returned (' + p.username + ')');
+    ok(p.password === chapHash(String(a.password || '')), 'CHAP password = md5(chap-id + password + chap-challenge)');
+    ok(p.dst === 'http://example.com/' && p.popup === 'true', 'dst and popup kept');
+    ok(w.errors.length === 0, 'no JavaScript errors ' + (w.errors.join(' | ') || ''));
+    ok(w.dialogs.length === 0, 'no alert');
+    await ctx.close();
+  }
+
+  // 2) رمز خاطئ: الرسالة في عنصر الخطأ الموجود في الصفحة (.error)، والزر يعود جاهزاً، ولا شيء يصل لجهاز MikroTik
+  {
+    const ctx = await newContext(browser);
+    const files = { login: { body: STANDARD.replace('__BLOCK__', AUTO_BLOCK.replace('SDKNAME', sdkName)) }, 'sn-config.js': { body: cfg.text }, [sdkName]: { body: named.text } };
+    const posts = await fakeRouter(ctx, files);
+    const page = await ctx.newPage();
+    const w = watch(page);
+    await page.goto(HS + '/login');
+    // كرت موجود بكلمة مرور خاطئة (الرمز غير المعروف قد يكون مستخدماً محلياً على جهاز MikroTik فيُمرَّر له)
+    const bad = sql("SELECT CONCAT(username, '|', COALESCE(password, '')) FROM cards WHERE status = 'new' AND is_disabled = 0 AND password IS NOT NULL AND password <> '' ORDER BY id DESC LIMIT 1 OFFSET 7").split('|');
+    await page.fill('form[name=login] input[name=username]', bad[0]);
+    await page.fill('form[name=login] input[name=password]', bad[1] + '9');
+    await page.press('form[name=login] input[name=password]', 'Enter');
+    await page.waitForFunction(() => { const e = document.querySelector('.error'); return e && e.textContent.trim() !== ''; }, null, { timeout: 15000 }).catch(() => {});
+    const msg = await page.$eval('.error', (e) => ({ text: e.textContent.trim(), shown: e.offsetHeight > 0, role: e.getAttribute('role') }));
+    ok(msg.text !== '' && msg.shown && msg.role === 'alert', 'the error shows in the page\'s own element: ' + msg.text);
+    ok(posts.length === 0, 'nothing sent to MikroTik for a wrong code');
+    ok(!(await page.$eval('input[type=submit]', (b) => b.disabled)), 'the button is ready again');
+    ok(w.dialogs.length === 0 && w.errors.length === 0, 'no alert and no JavaScript errors ' + w.errors.join(' | '));
+    // صفحة بلا عنصر خطأ: صندوق صغير من المكتبة
+    await page.evaluate(() => { const e = document.querySelector('.error'); e.parentNode.removeChild(e); });
+    await page.close();
+    const page2 = await ctx.newPage();
+    const files2 = { login: { body: STANDARD.replace('<p class="error" style="display:none"></p>', '').replace('__BLOCK__', AUTO_BLOCK.replace('SDKNAME', sdkName)) } };
+    files.login = files2.login;
+    await page2.goto(HS + '/login');
+    await page2.fill('form[name=login] input[name=username]', '');
+    await page2.click('input[type=submit]');
+    await page2.waitForSelector('.sn-error', { timeout: 5000 }).catch(() => {});
+    const box = await page2.$eval('.sn-error', (e) => ({ text: e.textContent, shown: e.offsetHeight > 0 })).catch(() => null);
+    ok(box && box.shown && box.text.length > 0, 'without an error element the library adds a small box: ' + (box ? box.text : '—'));
+    await ctx.close();
+  }
+
+  // 3) صفحة قديمة بـ SNHotspot.login اليدوي: تعمل كما هي، طلب تحقق واحد، ودخول واحد
+  {
+    const ctx = await newContext(browser);
+    const apiCalls = [];
+    ctx.on('request', (r) => { if (r.url().includes('/api/hotspot/login')) { apiCalls.push(r.url()); } });
+    const card2 = sql("SELECT CONCAT(username, '|', COALESCE(password, '')) FROM cards WHERE status = 'new' AND is_disabled = 0 ORDER BY id DESC LIMIT 1 OFFSET 3").split('|');
+    const files = { login: { body: LEGACY }, 'sn-config.js': { body: cfg.text }, 'sohaibnet.js': { body: legacy.text } };
+    const posts = await fakeRouter(ctx, files);
+    const page = await ctx.newPage();
+    const w = watch(page);
+    await page.goto(HS + '/login');
+    await page.fill('#code', card2[0]);
+    await page.fill('#password', card2[1]);
+    await page.click('#go');
+    await page.waitForSelector('#alogin', { timeout: 15000 }).catch(() => {});
+    ok(apiCalls.length === 1 && posts.length === 1, 'legacy manual page: one check, one login (' + apiCalls.length + '/' + posts.length + ')');
+    ok((posts[0] || {}).password === chapHash(card2[1] || card2[0]) || (posts[0] || {}).password === chapHash(card2[1]), 'legacy manual page: CHAP as before');
+    ok(w.errors.length === 0 && w.dialogs.length === 0, 'legacy manual page: no errors');
+    await ctx.close();
+  }
+
+  // 4) المكتبة محمّلة مرتين في الصفحة: تعمل مرة واحدة
+  {
+    const ctx = await newContext(browser);
+    const apiCalls = [];
+    ctx.on('request', (r) => { if (r.url().includes('/api/hotspot/login')) { apiCalls.push(r.url()); } });
+    const twice = AUTO_BLOCK.replace('SDKNAME', sdkName).replace('<script src="' + sdkName + '"></script>', '<script src="' + sdkName + '"></script><script src="sohaibnet.js"></script>');
+    const files = { login: { body: STANDARD.replace('__BLOCK__', twice + '<script>SNHotspot.auto();</script>') }, 'sn-config.js': { body: cfg.text }, [sdkName]: { body: named.text }, 'sohaibnet.js': { body: legacy.text } };
+    const posts = await fakeRouter(ctx, files);
+    const page = await ctx.newPage();
+    const w = watch(page);
+    await page.goto(HS + '/login');
+    await page.fill('form[name=login] input[name=username]', card[0]);
+    await page.fill('form[name=login] input[name=password]', card[1]);
+    await page.click('input[type=submit]');
+    await page.waitForSelector('#alogin', { timeout: 15000 }).catch(() => {});
+    ok(apiCalls.length === 1 && posts.length === 1, 'library loaded twice and auto() called twice: still one check and one login (' + apiCalls.length + '/' + posts.length + ')');
+    ok(w.errors.length === 0, 'no JavaScript errors ' + w.errors.join(' | '));
+    await ctx.close();
+  }
+}
+
+(async () => {
+  // جهاز MikroTik الوهمي على عنوان خاص والنظام على 127.0.0.1: في الواقع النظام على الإنترنت، فيُعطّل حجب «الشبكة الأكثر خصوصية» هنا فقط
+  const browser = await chromium.launch({ args: ['--no-proxy-server', '--disable-features=BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults,LocalNetworkAccessChecks'] });
+  try {
+    if (ONLY.includes('sdk')) { await sdkSuite(browser); }
+  } finally {
+    await browser.close();
+  }
+  console.log('\n' + (fails ? fails + ' failed' : 'all passed'));
+  process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(2); });

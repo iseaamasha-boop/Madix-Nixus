@@ -62,6 +62,8 @@ return static function (Router $r): void {
     $r->get('/api/router/event', [ApiController::class, 'routerEvent'], $public);
     $r->get('/hotspot/sdk/config/{key:[a-f0-9]{32}}.js', [ApiController::class, 'sdkConfig'], $public);
     $r->get('/hotspot/sdk/sohaibnet.js', [ApiController::class, 'sdkFile'], $public);
+    // المكتبة نفسها باسم الشبكة (galaxy.js)
+    $r->get('/hotspot/sdk/{name:[a-z0-9][a-z0-9-]{1,45}}.js', [ApiController::class, 'sdkNamed'], $public);
     // سكربت ربط جهاز MikroTik يجلبه الجهاز بنفسه (رمز سري صالح 24 ساعة)
     $r->get('/routers/setup/{token:[a-f0-9]{40}}.rsc', [RouterConnectController::class, 'fetch'], ['auth' => false, 'csrf' => false]);
     $r->get('/cron', [ApiController::class, 'cron'], ['auth' => false, 'csrf' => false]);

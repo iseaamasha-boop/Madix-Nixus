@@ -106,8 +106,17 @@ final class ApiController extends Controller
 
     public function sdkFile(Request $request): Response
     {
-        return Response::text((string) file_get_contents(HotspotSdk::sdkPath()), 200, 'application/javascript; charset=UTF-8')
+        return Response::text(HotspotSdk::served(), 200, 'application/javascript; charset=UTF-8')
             ->withHeader('Cache-Control', 'public, max-age=3600');
+    }
+
+    /** المكتبة نفسها باسم الشبكة (galaxy.js) */
+    public function sdkNamed(Request $request, string $name): Response
+    {
+        if ($name . '.js' !== HotspotSdk::sdkName()) {
+            return Response::text('/* not found */', 404, 'application/javascript; charset=UTF-8');
+        }
+        return $this->sdkFile($request);
     }
 
     /** تشغيل المهمة المجدولة عبر رابط (للاستضافات بلا Cron) */

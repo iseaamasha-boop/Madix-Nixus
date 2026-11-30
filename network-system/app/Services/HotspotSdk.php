@@ -44,6 +44,96 @@ final class HotspotSdk
     }
 
     /**
+     * المكتبة كما تُرسل لصفحات الهوتسبوت وأجهزة MikroTik: الشيفرة نفسها بلا أسطر التعليقات والمسافات البادئة
+     * (مساحة الملفات على أجهزة MikroTik صغيرة). الملف في المستودع يبقى مقروءاً. تُحفظ نسخة لكل محتوى للملف.
+     */
+    public static function served(): string
+    {
+        $path = self::sdkPath();
+        $cache = storage_path('cache/sdk-' . (string) @md5_file($path) . '.js');
+        if (is_file($cache)) {
+            return (string) file_get_contents($cache);
+        }
+        $out = [];
+        $block = false;
+        foreach (explode("\n", (string) file_get_contents($path)) as $line) {
+            $t = trim($line);
+            if ($block) {
+                $block = !str_contains($t, '*/');
+                continue;
+            }
+            if ($t === '' || str_starts_with($t, '//')) {
+                continue;
+            }
+            if (str_starts_with($t, '/*')) {
+                $block = !str_contains($t, '*/');
+                continue;
+            }
+            $out[] = $t;
+        }
+        $js = '/*! SN Hotspot SDK */' . "\n" . implode("\n", $out) . "\n";
+        if (!is_dir(dirname($cache))) {
+            @mkdir(dirname($cache), 0775, true);
+        }
+        @file_put_contents($cache, $js, LOCK_EX);
+        return $js;
+    }
+
+    /**
+     * اسم ملف المكتبة باسم الشبكة: galaxy.js لشبكة madix.org/galaxy (وفي تثبيت الشبكة الواحدة من اسمها أو نطاقها).
+     * المحتوى نفسه؛ sohaibnet.js يبقى بمساره للصفحات القديمة.
+     */
+    public static function sdkName(): string
+    {
+        $name = self::slugify((string) (\App\Core\Tenant::slug() ?? ''));
+        if ($name === '') {
+            $name = self::slugify(Settings::networkName());
+        }
+        if ($name === '') {
+            $host = self::panelHost();
+            $name = filter_var($host, FILTER_VALIDATE_IP) ? '' : self::slugify((string) strtok($host, '.'));
+        }
+        if ($name === '') {
+            return self::SDK_FILE;
+        }
+        // لا يطغى على ملفات المجلد الأخرى
+        if (in_array($name, ['sn-config', 'md5'], true)) {
+            $name .= '-net';
+        }
+        return $name . '.js';
+    }
+
+    private static function slugify(string $s): string
+    {
+        $s = trim(strtolower((string) preg_replace('/[^A-Za-z0-9]+/', '-', $s)), '-');
+        $s = trim(substr($s, 0, 40), '-');
+        return strlen($s) >= 2 ? $s : '';
+    }
+
+    /** رابط المكتبة باسم الشبكة على النظام */
+    public static function sdkUrl(): string
+    {
+        $panel = rtrim(Settings::panelUrl(), '/');
+        return $panel . '/hotspot/sdk/' . self::sdkName() . '?v=' . (is_file(self::sdkPath()) ? filemtime(self::sdkPath()) : 0);
+    }
+
+    /** المكتبة إلى مجلد على جهاز MikroTik: باسم الشبكة، وsohaibnet.js فقط إن كان موجوداً عليه (صفحات قديمة تستخدمه) */
+    public static function fetchSdk(Gateway $gw, string $dir, ?array $files = null): void
+    {
+        $dir = rtrim($dir, '/');
+        $panel = rtrim(Settings::panelUrl(), '/');
+        $name = self::sdkName();
+        $gw->fetch(self::sdkUrl(), $dir . '/' . $name);
+        $gw->fetch($panel . '/hotspot/sdk/config/' . $gw->router['router_key'] . '.js', $dir . '/' . self::CONFIG_FILE);
+        if ($name !== self::SDK_FILE) {
+            $files ??= array_column($gw->files(), 'name');
+            if (in_array($dir . '/' . self::SDK_FILE, $files, true)) {
+                $gw->fetch($panel . '/hotspot/sdk/' . self::SDK_FILE . '?v=' . filemtime(self::sdkPath()), $dir . '/' . self::SDK_FILE);
+            }
+        }
+    }
+
+    /**
      * نشر الملفين على مجلدات الهوتسبوت في جهاز MikroTik وضبط Walled Garden.
      * @return array{ok:bool, message:string}
      */
@@ -59,11 +149,9 @@ final class HotspotSdk
             if (!$dirs) {
                 $dirs = [$router['hotspot_dir'] ?: 'hotspot'];
             }
-            $sdkUrl = $panel . '/hotspot/sdk/' . self::SDK_FILE . '?v=' . filemtime(self::sdkPath());
-            $cfgUrl = $panel . '/hotspot/sdk/config/' . $router['router_key'] . '.js';
+            $files = array_column($gw->files(), 'name');
             foreach ($dirs as $dir) {
-                $gw->fetch($sdkUrl, rtrim($dir, '/') . '/' . self::SDK_FILE);
-                $gw->fetch($cfgUrl, rtrim($dir, '/') . '/' . self::CONFIG_FILE);
+                self::fetchSdk($gw, $dir, $files);
             }
             self::ensureWalledGarden($gw);
             DB::update('routers', ['hotspot_dir' => $dirs[0]], 'id = ?', [$router['id']]);

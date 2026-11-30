@@ -22,6 +22,7 @@ require __DIR__ . '/lib/T.php';
 require __DIR__ . '/lib/Http.php';
 require __DIR__ . '/lib/Env.php';
 require __DIR__ . '/lib/Contract.php';
+require __DIR__ . '/lib/Es5.php';
 
 use Tests\Env;
 use Tests\Fail;

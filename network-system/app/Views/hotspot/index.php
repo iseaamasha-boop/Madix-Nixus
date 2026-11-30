@@ -7,7 +7,8 @@ $v->title = 'ربط الهوتسبوت';
 if (can('hotspot.log')) {
     $v->actions = '<a class="btn" href="' . e(url('/hotspot/log')) . '">' . icon('list') . 'سجل الدخول</a>';
 }
-$sdkUrl = $panel !== '' ? rtrim($panel, '/') . '/hotspot/sdk/' . HotspotSdk::SDK_FILE : '';
+$sdkName = HotspotSdk::sdkName();
+$sdkUrl = $panel !== '' ? rtrim($panel, '/') . '/hotspot/sdk/' . $sdkName : '';
 
 $loginSnippet = <<<'HTML'
 <!-- login.html — مكان إعلانات الصفحة (اختياري، تُدار من «إعلانات الصفحة») -->
@@ -26,7 +27,7 @@ $loginSnippet = <<<'HTML'
   };
 </script>
 <script src="sn-config.js"></script>
-<script src="sohaibnet.js"></script>
+<script src="__SDK__"></script>
 <script>
   // form: نموذج الدخول في صفحتك، code: حقل رقم الكرت، password: حقل كلمة المرور (اختياري)
   document.getElementById('form').onsubmit = function (e) {
@@ -50,7 +51,7 @@ $statusSnippet = <<<'HTML'
   window.SN_MT = { username: '$(username)', mac: '$(mac)' };
 </script>
 <script src="sn-config.js"></script>
-<script src="sohaibnet.js"></script>
+<script src="__SDK__"></script>
 <script>
   SNHotspot.status({
     onResult: function (res) {
@@ -80,6 +81,8 @@ $infoSnippet = <<<'HTML'
   });
 </script>
 HTML;
+$loginSnippet = str_replace('__SDK__', $sdkName, $loginSnippet);
+$statusSnippet = str_replace('__SDK__', $sdkName, $statusSnippet);
 ?>
 <?php if ($panel === '' || !preg_match('#^https?://#', $panel)): ?>
   <div class="notice notice-warning mb-3"><?= icon('triangle-alert') ?><div>الرابط العام للنظام غير مضبوط. <?php if (can('settings.manage')): ?><a href="<?= e(url('/settings#hotspot')) ?>">الإعدادات</a><?php endif; ?></div></div>
@@ -164,7 +167,7 @@ HTML;
       <div class="panel-body">
         <dl class="kv">
           <dt>رابط النظام</dt><dd><span class="mono text-sm"><?= e($panel ?: '—') ?></span></dd>
-          <dt>ملف المكتبة</dt><dd><?php if ($sdkUrl): ?><a class="mono text-sm" href="<?= e($sdkUrl) ?>" target="_blank" rel="noopener"><?= e(HotspotSdk::SDK_FILE) ?></a><?php else: ?><span class="mono text-sm"><?= e(HotspotSdk::SDK_FILE) ?></span><?php endif; ?></dd>
+          <dt>ملف المكتبة</dt><dd><?php if ($sdkUrl): ?><a class="mono text-sm" href="<?= e($sdkUrl) ?>" target="_blank" rel="noopener"><?= e($sdkName) ?></a><?php else: ?><span class="mono text-sm"><?= e($sdkName) ?></span><?php endif; ?></dd>
           <dt>تحديث المكتبة</dt><dd><?= e($sdkVersion) ?></dd>
           <dt>مهلة الاتصال</dt><dd><?= num(max(2, (int) \App\Core\Settings::get('hotspot.timeout', 8))) ?> ثانية</dd>
           <dt>عند تعذّر الوصول</dt><dd><?= \App\Core\Settings::bool('hotspot.fallback') ? 'دخول مباشر عبر جهاز MikroTik' : 'رفض الدخول' ?></dd>
