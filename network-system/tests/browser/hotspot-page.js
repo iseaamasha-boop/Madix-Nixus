@@ -401,7 +401,7 @@ async function readySuite(browser) {
 
 async function customSuite(browser) {
   console.log('\ncustom: upload, pick the fields by clicking inside the sandboxed frame');
-  const o = await ownerPage(browser);
+  const o = await ownerPage(browser, { viewport: { width: 1366, height: 1200 } });
   const p = o.page;
   await p.goto(BASE + '/' + TENANT + '/hotspot/page#custom');
   const fs = require('fs');
@@ -419,11 +419,16 @@ async function customSuite(browser) {
   await p.click('[data-hp-pick-open]');
   const fr = p.frameLocator('[data-hp-picker]');
   await fr.locator('#voucher').waitFor({ timeout: 10000 });
+  // الإطار كله ظاهر تحت الشريط العلوي الثابت قبل النقر داخله
+  await p.waitForTimeout(500);
+  await p.evaluate(() => window.scrollTo(0, 0));
+  await p.waitForTimeout(300);
   ok(!/allow-scripts|allow-same-origin/.test(await p.$eval('[data-hp-picker]', (f) => f.getAttribute('sandbox')) || ''), 'still isolated while picking');
   await fr.locator('#voucher').click();
   await p.waitForFunction(() => document.querySelector('[data-sel="code"]').value !== '', null, { timeout: 8000 }).catch(() => {});
   ok(await p.$eval('[data-sel="code"]', (i) => i.value) === '#voucher', 'code field picked by clicking: #voucher');
   await fr.locator('.go-btn').waitFor({ timeout: 8000 });
+  await p.evaluate(() => window.scrollTo(0, 0));
   await fr.locator('.go-btn').click();
   await p.waitForFunction(() => document.querySelector('[data-sel="submit"]').value !== '', null, { timeout: 8000 }).catch(() => {});
   ok(await p.$eval('[data-sel="submit"]', (i) => i.value) === 'div.go-btn', 'login button picked: div.go-btn');

@@ -1,0 +1,1092 @@
+{
+  "label": "after",
+  "base": "http://127.0.0.1:8090",
+  "at": "2026-11-30T20:26:35.946Z",
+  "runs": 5,
+  "pages": [
+    {
+      "key": "dashboard",
+      "name": "لوحة التحكم",
+      "path": "/demo/",
+      "status": 200,
+      "ttfb": 9.6,
+      "ttfbMin": 9.5,
+      "ttfbMax": 10.6,
+      "ttfbCold": 10.6,
+      "ttfbColdMax": 12.6,
+      "sqlN": null,
+      "sqlMs": null,
+      "htmlKB": 91.4,
+      "jsKB": 306.4,
+      "cssKB": 256.6,
+      "fontKB": 42.2,
+      "imgKB": 147.2,
+      "requests": 10,
+      "fcp": 300,
+      "lcp": 300,
+      "cls": 0,
+      "inp": 56,
+      "load": 343,
+      "inlineCssKB": 0.7,
+      "inlineJsKB": 18.6,
+      "errors": [],
+      "files": [
+        [
+          "css",
+          "/assets/css/app.css",
+          262785
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2",
+          43200
+        ],
+        [
+          "img",
+          "/assets/img/brand/mark.svg",
+          1301
+        ],
+        [
+          "img",
+          "/assets/img/brand/verified.svg",
+          2507
+        ],
+        [
+          "js",
+          "/assets/js/app.js",
+          99913
+        ],
+        [
+          "js",
+          "/assets/js/app-bridge.js",
+          8204
+        ],
+        [
+          "img",
+          "/assets/img/icons.svg",
+          73445
+        ],
+        [
+          "js",
+          "/assets/vendor/chart.umd.min.js",
+          205615
+        ],
+        [
+          "img",
+          "/assets/img/icons.svg",
+          73445
+        ]
+      ]
+    },
+    {
+      "key": "subscribers",
+      "name": "المشتركين",
+      "path": "/demo/subscribers",
+      "status": 200,
+      "ttfb": 10.8,
+      "ttfbMin": 9.9,
+      "ttfbMax": 12.8,
+      "ttfbCold": 9.1,
+      "ttfbColdMax": 10.1,
+      "sqlN": null,
+      "sqlMs": null,
+      "htmlKB": 146.6,
+      "jsKB": 112.7,
+      "cssKB": 256.6,
+      "fontKB": 251.6,
+      "imgKB": 147.2,
+      "requests": 18,
+      "fcp": 420,
+      "lcp": 420,
+      "cls": 0,
+      "inp": 32,
+      "load": 468,
+      "inlineCssKB": 3.3,
+      "inlineJsKB": 16.5,
+      "errors": [],
+      "files": [
+        [
+          "css",
+          "/assets/css/app.css",
+          262785
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2",
+          43200
+        ],
+        [
+          "img",
+          "/assets/img/brand/mark.svg",
+          1301
+        ],
+        [
+          "img",
+          "/assets/img/brand/verified.svg",
+          2507
+        ],
+        [
+          "js",
+          "/assets/js/app-bridge.js",
+          8204
+        ],
+        [
+          "js",
+          "/assets/js/app.js",
+          99913
+        ],
+        [
+          "img",
+          "/assets/img/icons.svg",
+          73445
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2",
+          44528
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-700-normal.woff2",
+          19144
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-500-normal.woff2",
+          19716
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-400-normal.woff2",
+          18808
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2",
+          46344
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2",
+          45804
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-600-normal.woff2",
+          20096
+        ],
+        [
+          "js",
+          "/assets/js/tables.js",
+          4122
+        ],
+        [
+          "img",
+          "/assets/img/icons.svg",
+          73445
+        ],
+        [
+          "js",
+          "/assets/js/inline.js",
+          3201
+        ]
+      ],
+      "navClick": 168,
+      "navHover": 181
+    },
+    {
+      "key": "cards",
+      "name": "الكروت",
+      "path": "/demo/cards",
+      "status": 200,
+      "ttfb": 9.3,
+      "ttfbMin": 8.9,
+      "ttfbMax": 11.4,
+      "ttfbCold": 7.6,
+      "ttfbColdMax": 9.5,
+      "sqlN": null,
+      "sqlMs": null,
+      "htmlKB": 118.2,
+      "jsKB": 109.6,
+      "cssKB": 256.6,
+      "fontKB": 251.6,
+      "imgKB": 147.2,
+      "requests": 17,
+      "fcp": 348,
+      "lcp": 348,
+      "cls": 0,
+      "inp": 48,
+      "load": 442,
+      "inlineCssKB": 3.3,
+      "inlineJsKB": 18.2,
+      "errors": [],
+      "files": [
+        [
+          "css",
+          "/assets/css/app.css",
+          262785
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2",
+          43200
+        ],
+        [
+          "img",
+          "/assets/img/brand/mark.svg",
+          1301
+        ],
+        [
+          "img",
+          "/assets/img/brand/verified.svg",
+          2507
+        ],
+        [
+          "js",
+          "/assets/js/app-bridge.js",
+          8204
+        ],
+        [
+          "js",
+          "/assets/js/app.js",
+          99913
+        ],
+        [
+          "img",
+          "/assets/img/icons.svg",
+          73445
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2",
+          44528
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-700-normal.woff2",
+          19144
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-500-normal.woff2",
+          19716
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-400-normal.woff2",
+          18808
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2",
+          46344
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-600-normal.woff2",
+          20096
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2",
+          45804
+        ],
+        [
+          "js",
+          "/assets/js/tables.js",
+          4122
+        ],
+        [
+          "img",
+          "/assets/img/icons.svg",
+          73445
+        ]
+      ],
+      "navClick": 159,
+      "navHover": 202
+    },
+    {
+      "key": "routers",
+      "name": "أجهزة MikroTik",
+      "path": "/demo/routers",
+      "status": 200,
+      "ttfb": 9,
+      "ttfbMin": 7,
+      "ttfbMax": 10.2,
+      "ttfbCold": 8,
+      "ttfbColdMax": 9.8,
+      "sqlN": null,
+      "sqlMs": null,
+      "htmlKB": 115,
+      "jsKB": 109.6,
+      "cssKB": 256.6,
+      "fontKB": 251.6,
+      "imgKB": 147.2,
+      "requests": 17,
+      "fcp": 344,
+      "lcp": 344,
+      "cls": 0.001,
+      "inp": 40,
+      "load": 436,
+      "inlineCssKB": 3.3,
+      "inlineJsKB": 16.5,
+      "errors": [],
+      "files": [
+        [
+          "css",
+          "/assets/css/app.css",
+          262785
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2",
+          43200
+        ],
+        [
+          "img",
+          "/assets/img/brand/mark.svg",
+          1301
+        ],
+        [
+          "img",
+          "/assets/img/brand/verified.svg",
+          2507
+        ],
+        [
+          "js",
+          "/assets/js/app.js",
+          99913
+        ],
+        [
+          "js",
+          "/assets/js/app-bridge.js",
+          8204
+        ],
+        [
+          "img",
+          "/assets/img/icons.svg",
+          73445
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2",
+          44528
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-700-normal.woff2",
+          19144
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-500-normal.woff2",
+          19716
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-400-normal.woff2",
+          18808
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2",
+          46344
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2",
+          45804
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-600-normal.woff2",
+          20096
+        ],
+        [
+          "js",
+          "/assets/js/tables.js",
+          4122
+        ],
+        [
+          "img",
+          "/assets/img/icons.svg",
+          73445
+        ]
+      ],
+      "navClick": 143,
+      "navHover": 209
+    },
+    {
+      "key": "map",
+      "name": "الخريطة",
+      "path": "/demo/map",
+      "status": 200,
+      "ttfb": 6.8,
+      "ttfbMin": 5.9,
+      "ttfbMax": 7,
+      "ttfbCold": 7.1,
+      "ttfbColdMax": 8.2,
+      "sqlN": null,
+      "sqlMs": null,
+      "htmlKB": 66.4,
+      "jsKB": 304,
+      "cssKB": 283.6,
+      "fontKB": 251.6,
+      "imgKB": 147.8,
+      "requests": 50,
+      "fcp": 340,
+      "lcp": 340,
+      "cls": 0,
+      "inp": 72,
+      "load": 784,
+      "inlineCssKB": 3.3,
+      "inlineJsKB": 18.9,
+      "errors": [
+        "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+        "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+        "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+        "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+        "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+        "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+        "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+        "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+        "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+        "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+        "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED",
+        "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED"
+      ],
+      "files": [
+        [
+          "css",
+          "/assets/css/app.css",
+          262785
+        ],
+        [
+          "css",
+          "/assets/css/pages/map.css",
+          12865
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2",
+          43200
+        ],
+        [
+          "css",
+          "/assets/vendor/leaflet/leaflet.css",
+          14806
+        ],
+        [
+          "img",
+          "/assets/img/brand/mark.svg",
+          1301
+        ],
+        [
+          "img",
+          "/assets/img/brand/verified.svg",
+          2507
+        ],
+        [
+          "js",
+          "/assets/js/app.js",
+          99913
+        ],
+        [
+          "js",
+          "/assets/js/app-bridge.js",
+          8204
+        ],
+        [
+          "js",
+          "/assets/js/geo.js",
+          14327
+        ],
+        [
+          "js",
+          "/assets/js/map.js",
+          41294
+        ],
+        [
+          "js",
+          "/assets/vendor/leaflet/leaflet.js",
+          147552
+        ],
+        [
+          "img",
+          "/assets/img/icons.svg",
+          73445
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2",
+          44528
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-700-normal.woff2",
+          19144
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-500-normal.woff2",
+          19716
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-400-normal.woff2",
+          18808
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2",
+          46344
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-600-normal.woff2",
+          20096
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2",
+          45804
+        ],
+        [
+          "other",
+          "/demo/map/data",
+          61785
+        ],
+        [
+          "img",
+          "https://c.tile.openstreetmap.org/11/1219/835.png",
+          0
+        ],
+        [
+          "img",
+          "https://b.tile.openstreetmap.org/11/1219/834.png",
+          0
+        ],
+        [
+          "img",
+          "https://b.tile.openstreetmap.org/11/1218/835.png",
+          0
+        ],
+        [
+          "img",
+          "https://a.tile.openstreetmap.org/11/1220/835.png",
+          0
+        ],
+        [
+          "img",
+          "https://a.tile.openstreetmap.org/11/1219/836.png",
+          0
+        ],
+        [
+          "img",
+          "https://a.tile.openstreetmap.org/11/1218/834.png",
+          0
+        ],
+        [
+          "img",
+          "https://c.tile.openstreetmap.org/11/1220/834.png",
+          0
+        ],
+        [
+          "img",
+          "https://c.tile.openstreetmap.org/11/1218/836.png",
+          0
+        ],
+        [
+          "img",
+          "https://b.tile.openstreetmap.org/11/1220/836.png",
+          0
+        ],
+        [
+          "img",
+          "https://a.tile.openstreetmap.org/11/1217/835.png",
+          0
+        ],
+        [
+          "img",
+          "https://b.tile.openstreetmap.org/11/1221/835.png",
+          0
+        ],
+        [
+          "img",
+          "https://c.tile.openstreetmap.org/11/1217/834.png",
+          0
+        ],
+        [
+          "img",
+          "https://a.tile.openstreetmap.org/11/1221/834.png",
+          0
+        ],
+        [
+          "img",
+          "https://b.tile.openstreetmap.org/11/1217/836.png",
+          0
+        ],
+        [
+          "img",
+          "https://c.tile.openstreetmap.org/11/1221/836.png",
+          0
+        ],
+        [
+          "img",
+          "/assets/vendor/leaflet/images/layers.png",
+          696
+        ],
+        [
+          "img",
+          "https://b.tile.openstreetmap.org/12/2439/1669.png",
+          0
+        ],
+        [
+          "img",
+          "https://c.tile.openstreetmap.org/12/2440/1669.png",
+          0
+        ],
+        [
+          "img",
+          "https://b.tile.openstreetmap.org/12/2440/1668.png",
+          0
+        ],
+        [
+          "img",
+          "https://a.tile.openstreetmap.org/12/2439/1668.png",
+          0
+        ],
+        [
+          "img",
+          "https://c.tile.openstreetmap.org/12/2439/1670.png",
+          0
+        ],
+        [
+          "img",
+          "https://a.tile.openstreetmap.org/12/2438/1669.png",
+          0
+        ],
+        [
+          "img",
+          "https://a.tile.openstreetmap.org/12/2440/1670.png",
+          0
+        ],
+        [
+          "img",
+          "https://c.tile.openstreetmap.org/12/2438/1668.png",
+          0
+        ],
+        [
+          "img",
+          "https://a.tile.openstreetmap.org/12/2441/1669.png",
+          0
+        ],
+        [
+          "img",
+          "https://b.tile.openstreetmap.org/12/2438/1670.png",
+          0
+        ],
+        [
+          "img",
+          "https://c.tile.openstreetmap.org/12/2441/1668.png",
+          0
+        ],
+        [
+          "img",
+          "https://b.tile.openstreetmap.org/12/2441/1670.png",
+          0
+        ],
+        [
+          "img",
+          "/assets/img/icons.svg",
+          73445
+        ]
+      ],
+      "navClick": 107,
+      "navHover": 163
+    },
+    {
+      "key": "reports",
+      "name": "التقارير",
+      "path": "/demo/reports",
+      "status": 200,
+      "ttfb": 6.7,
+      "ttfbMin": 5.9,
+      "ttfbMax": 7.2,
+      "ttfbCold": 5.5,
+      "ttfbColdMax": 6.9,
+      "sqlN": null,
+      "sqlMs": null,
+      "htmlKB": 71.8,
+      "jsKB": 310.4,
+      "cssKB": 256.6,
+      "fontKB": 251.6,
+      "imgKB": 147.2,
+      "requests": 18,
+      "fcp": 348,
+      "lcp": 348,
+      "cls": 0,
+      "inp": 80,
+      "load": 598,
+      "inlineCssKB": 3.3,
+      "inlineJsKB": 18,
+      "errors": [],
+      "files": [
+        [
+          "css",
+          "/assets/css/app.css",
+          262785
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2",
+          43200
+        ],
+        [
+          "img",
+          "/assets/img/brand/mark.svg",
+          1301
+        ],
+        [
+          "img",
+          "/assets/img/brand/verified.svg",
+          2507
+        ],
+        [
+          "js",
+          "/assets/js/app.js",
+          99913
+        ],
+        [
+          "js",
+          "/assets/js/app-bridge.js",
+          8204
+        ],
+        [
+          "img",
+          "/assets/img/icons.svg",
+          73445
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-400-normal.woff2",
+          18808
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2",
+          44528
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-700-normal.woff2",
+          19144
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-500-normal.woff2",
+          19716
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2",
+          46344
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-600-normal.woff2",
+          20096
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2",
+          45804
+        ],
+        [
+          "js",
+          "/assets/vendor/chart.umd.min.js",
+          205615
+        ],
+        [
+          "js",
+          "/assets/js/tables.js",
+          4122
+        ],
+        [
+          "img",
+          "/assets/img/icons.svg",
+          73445
+        ]
+      ],
+      "navClick": 111,
+      "navHover": 153
+    },
+    {
+      "key": "hotspot",
+      "name": "ربط الهوتسبوت",
+      "path": "/demo/hotspot",
+      "status": 200,
+      "ttfb": 9.1,
+      "ttfbMin": 7.3,
+      "ttfbMax": 11.2,
+      "ttfbCold": 7.8,
+      "ttfbColdMax": 8.5,
+      "sqlN": null,
+      "sqlMs": null,
+      "htmlKB": 97,
+      "jsKB": 109.6,
+      "cssKB": 256.6,
+      "fontKB": 251.6,
+      "imgKB": 147.2,
+      "requests": 17,
+      "fcp": 348,
+      "lcp": 348,
+      "cls": 0,
+      "inp": 56,
+      "load": 421,
+      "inlineCssKB": 3.3,
+      "inlineJsKB": 16.5,
+      "errors": [],
+      "files": [
+        [
+          "css",
+          "/assets/css/app.css",
+          262785
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2",
+          43200
+        ],
+        [
+          "img",
+          "/assets/img/brand/mark.svg",
+          1301
+        ],
+        [
+          "img",
+          "/assets/img/brand/verified.svg",
+          2507
+        ],
+        [
+          "js",
+          "/assets/js/app.js",
+          99913
+        ],
+        [
+          "js",
+          "/assets/js/app-bridge.js",
+          8204
+        ],
+        [
+          "img",
+          "/assets/img/icons.svg",
+          73445
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2",
+          44528
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-700-normal.woff2",
+          19144
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-500-normal.woff2",
+          19716
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-400-normal.woff2",
+          18808
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2",
+          46344
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2",
+          45804
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-latin-600-normal.woff2",
+          20096
+        ],
+        [
+          "js",
+          "/assets/js/tables.js",
+          4122
+        ],
+        [
+          "img",
+          "/assets/img/icons.svg",
+          73445
+        ]
+      ],
+      "navClick": 123,
+      "navHover": 156
+    },
+    {
+      "key": "admin",
+      "name": "لوحة المسؤول",
+      "path": "/admin",
+      "status": 200,
+      "ttfb": 5.8,
+      "ttfbMin": 5.5,
+      "ttfbMax": 5.9,
+      "ttfbCold": 6.5,
+      "ttfbColdMax": 7.8,
+      "sqlN": null,
+      "sqlMs": null,
+      "htmlKB": 45.3,
+      "jsKB": 298.4,
+      "cssKB": 256.6,
+      "fontKB": 42.2,
+      "imgKB": 147.2,
+      "requests": 9,
+      "fcp": 288,
+      "lcp": 288,
+      "cls": 0,
+      "inp": 24,
+      "load": 353,
+      "inlineCssKB": 0.7,
+      "inlineJsKB": 17.6,
+      "errors": [],
+      "files": [
+        [
+          "css",
+          "/assets/css/app.css",
+          262785
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2",
+          43200
+        ],
+        [
+          "img",
+          "/assets/img/brand/mark.svg",
+          1301
+        ],
+        [
+          "img",
+          "/assets/img/brand/verified.svg",
+          2507
+        ],
+        [
+          "js",
+          "/assets/js/app.js",
+          99913
+        ],
+        [
+          "img",
+          "/assets/img/icons.svg",
+          73445
+        ],
+        [
+          "js",
+          "/assets/vendor/chart.umd.min.js",
+          205615
+        ],
+        [
+          "img",
+          "/assets/img/icons.svg",
+          73445
+        ]
+      ]
+    },
+    {
+      "key": "landing",
+      "name": "صفحة الهبوط",
+      "path": "/",
+      "status": 200,
+      "ttfb": 3.7,
+      "ttfbMin": 3.5,
+      "ttfbMax": 3.9,
+      "ttfbCold": 3.7,
+      "ttfbColdMax": 20.9,
+      "sqlN": null,
+      "sqlMs": null,
+      "htmlKB": 42.9,
+      "jsKB": 4.4,
+      "cssKB": 44.9,
+      "fontKB": 42.2,
+      "imgKB": 75.4,
+      "requests": 7,
+      "fcp": 408,
+      "lcp": 408,
+      "cls": 0,
+      "inp": 0,
+      "load": 273,
+      "inlineCssKB": 0.7,
+      "inlineJsKB": 7.2,
+      "errors": [],
+      "files": [
+        [
+          "css",
+          "/assets/css/landing-classic.css",
+          45989
+        ],
+        [
+          "font",
+          "/assets/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2",
+          43200
+        ],
+        [
+          "img",
+          "/assets/img/brand/mark.svg",
+          1301
+        ],
+        [
+          "img",
+          "/assets/img/brand/verified.svg",
+          2507
+        ],
+        [
+          "js",
+          "/assets/js/landing-classic.js",
+          4493
+        ],
+        [
+          "img",
+          "/assets/img/icons.svg",
+          73445
+        ]
+      ]
+    }
+  ],
+  "hotspot": {
+    "key": "hotspot-api",
+    "name": "واجهة صفحة الهوتسبوت",
+    "info": {
+      "ttfb": 4,
+      "bytes": 1675,
+      "sqlN": null,
+      "sqlMs": null
+    },
+    "status": {
+      "ttfb": 5,
+      "bytes": 59,
+      "sqlN": null,
+      "sqlMs": null
+    },
+    "config": {
+      "ttfb": 3.6,
+      "bytes": 257,
+      "sqlN": null,
+      "sqlMs": null
+    },
+    "sdk": {
+      "ttfb": 3.4,
+      "bytes": 22037,
+      "sqlN": null,
+      "sqlMs": null
+    }
+  }
+}
