@@ -91,14 +91,14 @@ const stage = () => {
     await d.page.waitForTimeout(500);
     const lift = await card.evaluate((el) => ({ t: getComputedStyle(el).transform, lit: el.classList.contains('is-lit') }));
     ok(/matrix\(1, 0, 0, 1, 0, -4\)/.test(lift.t) && lift.lit, 'card lifts and lights under the mouse (' + lift.t + ')');
-    // القائمة: يتحرك رسم الأيقونة لا مربّعها
+    // القائمة: الأيقونات ساكنة (طلب صاحب المشروع 2026-11-30 بدل حركة البند 64) — لا حركة عند المرور
     if (await d.page.evaluate(() => document.body.classList.contains('sidebar-hidden'))) {
       await d.page.evaluate(() => document.body.classList.remove('sidebar-hidden'));
       await d.page.waitForTimeout(400);
     }
     const links = d.page.locator('.sidebar .nav-link:not(.is-active):visible');
-    const seen = new Set();
     const n = Math.min(await links.count(), 14);
+    let still = 0;
     for (let i = 0; i < n; i++) {
       const l = links.nth(i);
       await l.hover();
@@ -106,15 +106,11 @@ const stage = () => {
       const r = await l.evaluate((el) => {
         const ic = el.querySelector('.icon');
         const u = ic.querySelector('use');
-        const kind = (ic.getAttribute('class').match(/ni-(\w+)/) || [])[1];
-        return { kind, glyph: getComputedStyle(u).animationName, glyphT: getComputedStyle(u).transform, tile: getComputedStyle(ic).animationName };
+        return { glyph: getComputedStyle(u).animationName, glyphT: getComputedStyle(u).transform, tile: getComputedStyle(ic).animationName, tileT: getComputedStyle(ic).transform };
       });
-      if (!r.kind || seen.has(r.kind)) { continue; }
-      seen.add(r.kind);
-      const moving = r.kind === 'spin' ? r.glyphT !== 'none' : r.glyph === 'ni-' + r.kind;
-      ok(moving && r.tile === 'none', 'menu icon "' + r.kind + '" moves its drawing, tile still (' + (r.kind === 'spin' ? r.glyphT : r.glyph) + ')');
+      if (r.glyph === 'none' && r.tile === 'none' && r.glyphT === 'none' && (r.tileT === 'none' || r.tileT === 'matrix(1, 0, 0, 1, 0, 0)')) { still++; }
     }
-    ok(seen.size >= 3, 'several icon motions in the menu (' + [...seen].join(', ') + ')');
+    ok(n > 3 && still === n, 'menu icons stay still on hover (' + still + '/' + n + ')');
     // التموج على رابط القائمة
     const nl = links.first();
     const nb = await nl.boundingBox();
@@ -186,9 +182,8 @@ const stage = () => {
     await m.page.evaluate(() => window.scrollTo(0, 0));
     await m.page.click('[data-sidebar-toggle]');
     await m.page.waitForTimeout(40);
-    const open = await m.page.evaluate(() => [...document.querySelectorAll('.sidebar .nav-group-inner > .nav-link .icon > use')].slice(0, 6).map((u) => [getComputedStyle(u).animationName, parseFloat(getComputedStyle(u).animationDelay)]));
-    ok(open.length > 2 && open.every((x) => /^ni-/.test(x[0])), 'opening the menu moves the icons (' + open.map((x) => x[0]).join(' ') + ')');
-    ok(open.some((x) => x[1] > 0) && open.every((x) => x[1] <= 0.25), 'one after another, short delays');
+    const open = await m.page.evaluate(() => [...document.querySelectorAll('.sidebar .nav-group-inner > .nav-link .icon > use')].slice(0, 6).map((u) => getComputedStyle(u).animationName));
+    ok(open.length > 2 && open.every((x) => x === 'none'), 'opening the menu keeps the icons still (' + open.join(' ') + ')');
     ok(await m.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), '390px: no horizontal overflow');
     ok(m.errors.length === 0, 'no JavaScript errors on the phone');
     await m.ctx.close();

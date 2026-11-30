@@ -83,7 +83,7 @@ function ok(cond, msg) {
       await page.waitForTimeout(800);
       ok(await page.evaluate(() => !document.querySelector('.ripple-wrap')), 'ripple removed afterwards');
     }
-    // 64: أيقونة الصفحة الحالية في القائمة تظهر بنبضة وشريطها يمتد
+    // أيقونة الصفحة الحالية ساكنة (طلب صاحب المشروع 2026-11-30)، وشريطها يمتد
     const nav = await page.evaluate(() => {
       const a = document.querySelector('.sidebar .nav-link.is-active');
       return a ? { icon: getComputedStyle(a.querySelector('.icon')).animationName, bar: getComputedStyle(a, '::before').animationName } : null;
@@ -91,7 +91,7 @@ function ok(cond, msg) {
     if (reduced) {
       ok(nav && nav.icon === 'none' && nav.bar === 'none', 'sidebar icon motion off with reduced motion');
     } else {
-      ok(nav && nav.icon === 'nav-icon-in' && nav.bar === 'nav-bar-in', 'active sidebar icon pops and its bar grows (' + JSON.stringify(nav) + ')');
+      ok(nav && nav.icon === 'none' && nav.bar === 'nav-bar-in', 'active sidebar icon stays still, its bar grows (' + JSON.stringify(nav) + ')');
     }
     // 63: رسمة الحالة الفارغة خلف الأيقونة
     const empty = await page.evaluate(() => {

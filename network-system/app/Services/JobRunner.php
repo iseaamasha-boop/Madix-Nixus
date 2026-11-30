@@ -25,6 +25,8 @@ final class JobRunner
         'deploy_sdk'         => 'نشر ملفات ربط الهوتسبوت',
         'profile_sync'       => 'مزامنة ملفات السرعة',
         'cookie_sync'        => 'تطبيق الكوكيز على أجهزة MikroTik',
+        'page_deploy'        => 'نشر صفحة الهوتسبوت',
+        'page_restore'       => 'استرجاع صفحة الهوتسبوت',
     ];
 
     /** عمليات تلقائية تجري بصمت: لا تُسجَّل في سجل العمليات ولا تُرسل تنبيهاً عند انتهائها */
@@ -358,6 +360,39 @@ final class JobRunner
     private static function runImportPppSecrets(array $p, array &$state, float $deadline, int &$errors): bool
     {
         return RouterImport::stepPpp($p, $state, $deadline, $errors);
+    }
+
+    /** نشر صفحة الهوتسبوت على كل جهاز: payload = {router_ids:[], mode:ready|custom, by} — نتيجة لكل جهاز، وفشل جهاز لا يوقف الباقي */
+    private static function runPageDeploy(array $p, array &$state, float $deadline, int &$errors): bool
+    {
+        return self::runEachRouter($p, $state, $deadline, $errors, static fn (array $r) => HotspotPageDeploy::deploy($r, (string) ($p['mode'] ?? 'ready'), isset($p['by']) ? (int) $p['by'] : null));
+    }
+
+    /** استرجاع صفحة الهوتسبوت السابقة: payload = {router_ids:[], by} */
+    private static function runPageRestore(array $p, array &$state, float $deadline, int &$errors): bool
+    {
+        return self::runEachRouter($p, $state, $deadline, $errors, static fn (array $r) => HotspotPageDeploy::restore($r, isset($p['by']) ? (int) $p['by'] : null));
+    }
+
+    private static function runEachRouter(array $p, array &$state, float $deadline, int &$errors, callable $fn): bool
+    {
+        $routers = array_values($p['router_ids']);
+        $state['total'] = count($routers);
+        while (($i = (int) $state['i']) < count($routers)) {
+            if (microtime(true) > $deadline) {
+                break;
+            }
+            $router = DB::row('SELECT * FROM routers WHERE id = ?', [(int) $routers[$i]]);
+            if ($router) {
+                $res = $fn($router);
+                self::log($state, ($res['ok'] ? '✔ ' : '✘ ') . $router['name'] . ': ' . $res['message']);
+                if (!$res['ok']) {
+                    $errors++;
+                }
+            }
+            $state['i'] = $i + 1;
+        }
+        return (int) $state['i'] >= count($routers);
     }
 
     /** نشر ملفات الربط: payload = {router_ids:[]} */

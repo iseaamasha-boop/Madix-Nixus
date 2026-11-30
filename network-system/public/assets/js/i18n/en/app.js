@@ -331,11 +331,14 @@
     if (!Array.isArray(closed)) { closed = []; }
 
     // ظلّا حافتي التمرير on الغلاف (لا on حاوية التمرير): يُحدَّثان times لكل Border وعند التغيّر only
-    var shell = nav.closest('[data-nav-body]') || nav, fadeNow = '', fadeQueued = false, lastY = 0;
+    var shell = nav.closest('[data-nav-body]') || nav, fadeNow = '', fadeQueued = false, lastY = 0, scrollable = null;
     function fadeApply() {
       fadeQueued = false;
       lastY = nav.scrollTop;
       var top = lastY > 2, bottom = lastY + nav.clientHeight < nav.scrollHeight - 2;
+      // التمرير يبقى داخل Menu حين يكون فيها ما يُمرَّر (CSS: .sidebar-nav.is-scrollable)
+      var can = nav.scrollHeight > nav.clientHeight + 1;
+      if (can !== scrollable) { scrollable = can; nav.classList.toggle('is-scrollable', can); }
       var v = (top ? 'top ' : '') + (bottom ? 'bottom' : '');
       if (v === fadeNow) { return; }
       fadeNow = v;
@@ -399,7 +402,7 @@
     });
 
     if (!search) { return; }
-    // توحيد الكتابة العربية: الهمزات والتاء المربوطة والألف المقصورة والتشكيل
+    // توحيد الكتابة العربية: الهمزات والتاء Linked والألف المقصورة والتشكيل
     function norm(s) {
       return String(s || '').toLowerCase().replace(/[ً-ْـ]/g, '')
         .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
@@ -425,7 +428,7 @@
       it.span.innerHTML = html + esc(it.text.slice(at));
     }
     function visible() { return links.filter(function (it) { return !it.a.hidden && !it.g.hidden; }); }
-    // Every كلمة يجب أن تظهر in Name Page or Name قسمها (“سجل Hotspot” ← Login log in قسم Hotspot)
+    // Every كلمة يجب أن Shown in Name Page or Name قسمها (“سجل Hotspot” ← Login log in قسم Hotspot)
     function filter() {
       var q = norm(search.value), words = q ? q.split(' ') : [], any = false;
       nav.classList.toggle('is-searching', q !== '');
@@ -590,8 +593,8 @@
   });
 
   // ------------------------------------------------------------------------
-  // الاستجابة الفورية (البند 70): النماذج الصغيرة المعلَّمة data-instant تُرسل in الخلفية and Interface تتغير فوراً
-  // دون انتظار Server and no Redo تحميل Page; إن Failed الطلب تعود كما كانت مع message الخطأ.
+  // الاستجابة الفورية (البند 70): النماذج الصغيرة المعلَّمة data-instant تُرسل in Background and Interface تتغير فوراً
+  // دون انتظار Server and no Redo تحميل Page; إن Failed الطلب تعود كما كانت مع message Error.
   //   data-instant="remove" : الصف يختفي (والحذف القابل للتراجع يُظهر “Undo” يعيده)
   //   data-instant="read"   : العنصر يصبح مقروءاً
   //   data-instant="toggle" : الزر يتبدّل (data-on-* / data-off-*) والعنصر يُعلَّم is-off
@@ -864,7 +867,7 @@
     var dlg = null, input = null, loading = false, back = null;
     function build() {
       // نافذة غير “modal”: showModal تجعل Every Page خاملة (inert) فيُعاد Account أنماط Every عناصرها عند الفتح,
-      // وهذا بطيء in Pages الكبيرة on الهواتف; الطبقة الخلفية وEscape والتركيز تُدار هنا
+      // وهذا بطيء in Pages الكبيرة on الهواتف; الطبقة Background وEscape والتركيز تُدار هنا
       dlg = doc.createElement('dialog');
       dlg.className = 'cmdk';
       dlg.setAttribute('aria-label', 'Search');
@@ -1097,7 +1100,7 @@
     }
     el._countRaf = requestAnimationFrame(step);
   }
-  // Numbers البطاقات التي تحت Screen عند الفتح تعدّ from الصفر أول times تظهر
+  // Numbers البطاقات التي تحت Screen عند الفتح تعدّ from الصفر أول times Shown
   (function () {
     if (reduceMotion || !('IntersectionObserver' in window)) { return; }
     var list = $$('.stat-value').filter(function (el) { return /^[0-9,]+$/.test(el.textContent.trim()) && el.getBoundingClientRect().top > window.innerHeight; });
@@ -1357,7 +1360,7 @@
       if (h > base) { base = h; }
       if (!field) { armed = false; seen = false; set(false); return; }
       if (base - h >= 120) { seen = true; set(true); return; }
-      // Field Active and panel المفاتيح غير ظاهرة yet: in Devices اللمسية تظهر yet لحظة from التركيز فيُخفى الشريط فوراً,
+      // Field Active and panel المفاتيح غير ظاهرة yet: in Devices اللمسية Shown yet لحظة from التركيز فيُخفى الشريط فوراً,
       // ويعود إن أُغلقت panel المفاتيح مع بقاء الحقل نشطاً (زر الرجوع in Android)
       set(touch && armed && !seen);
     }
@@ -1384,14 +1387,14 @@
         });
       } else if (!el.matches('script, dialog, style, .app-footer')) { pick(el); }
     });
-    // أول أربع كتل only وبتأخير Small, وصفوف الجداول تظهر مع جدولها: المحتوى يظهر فوراً and Movement لمسة خفيفة لا تؤخر Page
+    // أول أربع كتل only وبتأخير Small, وصفوف الجداول Shown مع جدولها: المحتوى يظهر فوراً and Movement لمسة خفيفة لا تؤخر Page
     // التأخير يُضبط on العنصر نفسه (animation-delay لا يُورَّث) لا بمتغير CSS يُعيد Account أنماط Every ما بداخل الكتلة
     list.slice(0, 4).forEach(function (el, i) {
       if (i) { el.style.animationDelay = 'calc(' + i + ' * var(--motion-stagger, 20ms))'; }
       el.classList.add('mx');
     });
     // البند 83: البطاقات التي تحت Screen تنتظر in بداية حركتها (Stopped, لا Hide and no إزاحة in التخطيط)
-    // وتظهر متتالية حين تصل إليها: Every Payment تبدأ from الصفر بتأخير 20ms لكل بطاقة (5 كحد أعلى)
+    // and Shown متتالية حين تصل إليها: Every Payment تبدأ from الصفر بتأخير 20ms لكل بطاقة (5 كحد أعلى)
     if (!('IntersectionObserver' in window)) { return; }
     var fold = window.innerHeight, waiting = [];
     Array.prototype.forEach.call(content.querySelectorAll('.stats > *, .grid > *, .admin-grid > *, .dash-panels > *'), function (el) {

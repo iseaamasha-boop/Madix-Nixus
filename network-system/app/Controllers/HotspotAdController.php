@@ -19,10 +19,17 @@ final class HotspotAdController extends Controller
     public function index(Request $request): Response
     {
         $ads = DB::rows('SELECT * FROM hotspot_ads ORDER BY sort, id DESC');
+        // صفحة الدخول من النظام تعرض الإعلانات تلقائياً (صفحة جاهزة / صفحتي)
+        $custom = \App\Services\HotspotPage::row('custom');
+        $customSettings = $custom ? (array) json_decode((string) $custom['settings'], true) : [];
         return view('hotspot/ads', [
             'ads' => $ads,
             'routers' => DB::pairs('SELECT id, name FROM routers ORDER BY name'),
             'interval' => HotspotAds::interval(),
+            'pageAds' => [
+                'ready' => \App\Services\HotspotPage::readySettings()['show_ads'],
+                'custom' => $custom && (string) $custom['original'] !== '' ? (bool) ($customSettings['show_ads'] ?? true) : null,
+            ],
         ]);
     }
 

@@ -57,7 +57,7 @@
       this._points.forEach(function (p) {
         var c = m.latLngToContainerPoint([p[0], p[1]]);
         if (c.x < -r || c.y < -r || c.x > size.x + r || c.y > size.y + r) { return; }
-        // الشدة بين الأقل and Top usage (الأبراج المتقاربة تظهر فروقها)
+        // الشدة بين الأقل and Top usage (الأبراج المتقاربة Shown فروقها)
         var a = span > 0 ? 0.3 + 0.7 * (p[2] - min) / span : 0.8;
         var rg = g.createRadialGradient(c.x, c.y, 0, c.x, c.y, r);
         rg.addColorStop(0, 'rgba(0, 0, 0, ' + a + ')');

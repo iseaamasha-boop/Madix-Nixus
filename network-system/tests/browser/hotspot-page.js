@@ -311,11 +311,136 @@ async function sdkSuite(browser) {
   }
 }
 
+async function ownerPage(browser, extra) {
+  const ctx = await browser.newContext(Object.assign({ locale: 'ar', viewport: { width: 1366, height: 900 } }, extra || {}));
+  const page = await ctx.newPage();
+  const w = watch(page);
+  await page.goto(BASE + '/' + TENANT + '/login');
+  await page.fill('input[name=username]', USER);
+  await page.fill('input[name=password]', PASS);
+  await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
+  return { ctx, page, w };
+}
+
+async function readySuite(browser) {
+  console.log('\nready: live preview and the generated page on an old Android phone');
+  const o = await ownerPage(browser);
+  const p = o.page;
+  await p.goto(BASE + '/' + TENANT + '/hotspot/page');
+  const frame = () => p.frameLocator('[data-hp-frame]');
+  await frame().locator('#sn-code').waitFor({ timeout: 10000 });
+  ok(await frame().locator('#sn-pass').isVisible(), 'preview: password field shown');
+  // تبديل القالب والاسم واللون: المعاينة تتحدث
+  await p.click('.hp-tpl:has(input[value="dark"])');
+  await p.fill('#hp-name', 'شبكة المعاينة');
+  await p.waitForFunction(() => { const f = document.querySelector('[data-hp-frame]'); return f && /شبكة المعاينة/.test(f.getAttribute('srcdoc') || '') && /t-dark/.test(f.getAttribute('srcdoc') || ''); }, null, { timeout: 8000 }).catch(() => {});
+  const src = await p.$eval('[data-hp-frame]', (f) => f.getAttribute('srcdoc'));
+  ok(/شبكة المعاينة/.test(src) && /class="t-dark"/.test(src), 'preview follows template and name');
+  ok(await frame().locator('.pc').first().waitFor({ timeout: 6000 }).then(() => true).catch(() => false), 'preview shows the network packages');
+  await p.click('[data-hp-pages] [data-page="status"]');
+  await p.waitForFunction(() => /متصل/.test((document.querySelector('[data-hp-frame]') || {}).getAttribute('srcdoc') || ''), null, { timeout: 8000 }).catch(() => {});
+  ok(/متصل/.test(await p.$eval('[data-hp-frame]', (f) => f.getAttribute('srcdoc'))), 'status page preview');
+  // الخطأ في المعاينة: زر الدخول يعرض الرسالة في عنصر الصفحة
+  await p.click('[data-hp-pages] [data-page="login"]');
+  await p.waitForTimeout(900);
+  await frame().locator('#sn-code').fill('123');
+  await frame().locator('#sn-go').click();
+  await frame().locator('#sn-error:not([hidden])').waitFor({ timeout: 5000 }).catch(() => {});
+  ok(await frame().locator('#sn-error').isVisible().catch(() => false), 'preview: error message inside the page');
+  // الحفظ
+  await Promise.all([p.waitForNavigation(), p.click('[data-hp-ready] .form-actions .btn-primary')]);
+  ok(/hotspot\/page/.test(p.url()), 'saved');
+  ok(o.w.errors.length === 0 && o.w.dialogs.length === 0, 'panel: no JavaScript errors ' + o.w.errors.join(' | '));
+  // 360px على متصفح أندرويد قديم: الصفحة المولّدة كما ينزّلها جهاز MikroTik
+  const key = sql('SELECT router_key FROM routers WHERE is_active = 1 ORDER BY id LIMIT 1');
+  const sdkName = TENANT + '.js';
+  const get = async (f) => (await fetchText(BASE + '/' + TENANT + '/hotspot/page/files/' + key + '/' + f)).text;
+  const files = { login: { body: await get('ready-login.html') }, 'status.html': { body: await get('ready-status.html'), vars: { username: sql("SELECT username FROM cards WHERE status = 'active' ORDER BY id LIMIT 1") } },
+    'sn-config.js': { body: (await fetchText(BASE + '/' + TENANT + '/hotspot/sdk/config/' + key + '.js')).text }, [sdkName]: { body: (await fetchText(BASE + '/' + TENANT + '/hotspot/sdk/' + sdkName)).text } };
+  const ctx = await newContext(browser);
+  const answers = [];
+  await ctx.route('**/api/hotspot/login', async (route) => { const resp = await route.fetch(); const body = await resp.text(); try { answers.push(JSON.parse(body)); } catch (e) { answers.push(null); } await route.fulfill({ response: resp, body }); });
+  const posts = await fakeRouter(ctx, files);
+  const page = await ctx.newPage();
+  const w = watch(page);
+  await page.goto(HS + '/login');
+  await page.waitForTimeout(400);
+  const look = await page.evaluate(() => ({ w: document.documentElement.scrollWidth, vw: innerWidth, rtl: getComputedStyle(document.body).direction, pass: !!document.querySelector('#sn-pass') && document.querySelector('#sn-pass').offsetHeight > 0 }));
+  ok(look.w <= look.vw + 1, '360px: no horizontal overflow (' + look.w + ')');
+  ok(look.rtl === 'rtl', 'right to left');
+  ok(look.pass, 'password field visible on the phone');
+  const card = sql("SELECT CONCAT(username, '|', COALESCE(password, '')) FROM cards WHERE status = 'new' AND is_disabled = 0 ORDER BY id DESC LIMIT 1 OFFSET 11").split('|');
+  await page.fill('#sn-code', card[0]);
+  await page.fill('#sn-pass', card[1]);
+  await page.click('#sn-go');
+  await page.waitForSelector('#alogin', { timeout: 15000 }).catch(() => {});
+  const a = answers[0] || {};
+  ok(a.ok === true, 'system accepted the card');
+  ok(posts.length === 1 && posts[0].username === a.username && posts[0].password === chapHash(String(a.password || '')), 'generated page: CHAP login to MikroTik');
+  ok(w.errors.length === 0 && w.dialogs.length === 0, 'generated page: no JavaScript errors, no alert ' + w.errors.join(' | '));
+  // رمز خاطئ: الرسالة في عنصر الصفحة
+  const page2 = await ctx.newPage();
+  const w2 = watch(page2);
+  await page2.goto(HS + '/login');
+  const bad = sql("SELECT CONCAT(username, '|', COALESCE(password, '')) FROM cards WHERE status = 'new' AND is_disabled = 0 AND password <> '' ORDER BY id DESC LIMIT 1 OFFSET 13").split('|');
+  await page2.fill('#sn-code', bad[0]);
+  await page2.fill('#sn-pass', bad[1] + '7');
+  await page2.press('#sn-pass', 'Enter');
+  await page2.waitForSelector('#sn-error:not([hidden])', { timeout: 15000 }).catch(() => {});
+  const err = await page2.$eval('#sn-error', (e) => ({ t: e.textContent.trim(), shown: e.offsetHeight > 0 }));
+  ok(err.shown && err.t !== '', 'generated page: error in its own element (' + err.t + ')');
+  ok(w2.errors.length === 0 && w2.dialogs.length === 0, 'no alert, no errors');
+  // صفحة الحالة: الوقت والرصيد من النظام
+  const page3 = await ctx.newPage();
+  await page3.goto(HS + '/status.html');
+  await page3.waitForTimeout(1500);
+  ok(await page3.evaluate(() => !document.getElementById('sn-stats').hidden), 'status page shows remaining time and data');
+  await ctx.close();
+  await o.ctx.close();
+}
+
+async function customSuite(browser) {
+  console.log('\ncustom: upload, pick the fields by clicking inside the sandboxed frame');
+  const o = await ownerPage(browser);
+  const p = o.page;
+  await p.goto(BASE + '/' + TENANT + '/hotspot/page#custom');
+  const fs = require('fs');
+  const os = require('os');
+  const file = require('path').join(os.tmpdir(), 'mnx-custom-' + process.pid + '.html');
+  // صفحة بلا نموذج قياسي: حقل بمعرّف وزر div (لا يتعرّف عليها التلقائي)
+  fs.writeFileSync(file, '<!doctype html><html><body><div class="box"><p>أدخل الكرت</p><input id="voucher" placeholder="code"><div class="go-btn" onclick="doIt()">اتصال</div></div><script>function doIt(){location.href="$(link-login-only)?username="+document.getElementById("voucher").value}</script></body></html>');
+  await p.click('[data-hp-modes] [data-tab="custom"]');
+  await p.setInputFiles('#hp-page-file', file);
+  await Promise.all([p.waitForNavigation(), p.click('[data-tab-panel="custom"] form[action$="/hotspot/page/custom"] .btn-primary')]);
+  fs.unlinkSync(file);
+  await p.click('[data-hp-modes] [data-tab="custom"]');
+  const sandbox = await p.$eval('[data-hp-picker]', (f) => f.getAttribute('sandbox'));
+  ok(!/allow-scripts|allow-same-origin/.test(sandbox || ''), 'picker frame without allow-scripts and allow-same-origin (' + sandbox + ')');
+  await p.click('[data-hp-pick-open]');
+  const fr = p.frameLocator('[data-hp-picker]');
+  await fr.locator('#voucher').waitFor({ timeout: 10000 });
+  ok(!/allow-scripts|allow-same-origin/.test(await p.$eval('[data-hp-picker]', (f) => f.getAttribute('sandbox')) || ''), 'still isolated while picking');
+  await fr.locator('#voucher').click();
+  await p.waitForFunction(() => document.querySelector('[data-sel="code"]').value !== '', null, { timeout: 8000 }).catch(() => {});
+  ok(await p.$eval('[data-sel="code"]', (i) => i.value) === '#voucher', 'code field picked by clicking: #voucher');
+  await fr.locator('.go-btn').waitFor({ timeout: 8000 });
+  await fr.locator('.go-btn').click();
+  await p.waitForFunction(() => document.querySelector('[data-sel="submit"]').value !== '', null, { timeout: 8000 }).catch(() => {});
+  ok(await p.$eval('[data-sel="submit"]', (i) => i.value) === 'div.go-btn', 'login button picked: div.go-btn');
+  await Promise.all([p.waitForNavigation(), p.click('[data-hp-selectors] .btn-primary')]);
+  const linked = (await p.evaluate(async (u) => (await fetch(u)).text(), BASE + '/' + TENANT + '/hotspot/page/custom/download/linked'));
+  ok(linked.indexOf('#voucher') !== -1 && (linked.match(/madix:begin/g) || []).length === 1, 'saved: block with the picked selectors, once');
+  ok(o.w.errors.length === 0, 'panel: no JavaScript errors ' + o.w.errors.join(' | '));
+  await o.ctx.close();
+}
+
 (async () => {
   // جهاز MikroTik الوهمي على عنوان خاص والنظام على 127.0.0.1: في الواقع النظام على الإنترنت، فيُعطّل حجب «الشبكة الأكثر خصوصية» هنا فقط
   const browser = await chromium.launch({ args: ['--no-proxy-server', '--disable-features=BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults,LocalNetworkAccessChecks'] });
   try {
     if (ONLY.includes('sdk')) { await sdkSuite(browser); }
+    if (ONLY.includes('ready')) { await readySuite(browser); }
+    if (ONLY.includes('custom')) { await customSuite(browser); }
   } finally {
     await browser.close();
   }

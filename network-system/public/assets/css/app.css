@@ -1481,6 +1481,11 @@ dialog.modal::backdrop { animation: fade-in var(--dur-4) ease; }
 .map-panel, .sidebar-nav, .modal-body, .table-wrap { -webkit-overflow-scrolling: touch; }
 /* النافذة نفسها تحبس التمرير عن الصفحة خلفها، ومحتواها يمرّره إليها إن لم يكن فيه ما يُمرَّر */
 .sidebar-open .sidebar-nav { overscroll-behavior: contain; }
+/* طلب صاحب المشروع (2026-11-30): تمرير القائمة الجانبية يبقى فيها حين يكون فيها ما يُمرَّر (لا تقفز الصفحة عند نهايتها)،
+   وتبقى القائمة القصيرة تمرّر الصفحة كما كانت (is-scrollable يضعه app.js) */
+.sidebar-nav.is-scrollable { overscroll-behavior: contain; }
+/* مكان شريط التمرير محجوز دائماً: لا تنزاح الصفحة يميناً ويساراً بين صفحة قصيرة وطويلة */
+@media (hover: hover) and (pointer: fine) { html { scrollbar-gutter: stable; } }
 .table-wrap { overscroll-behavior-x: contain; overscroll-behavior-y: auto; }
 
 /* الانتقال بين الصفحات (View Transitions): المحتوى يتبدّل بتلاشٍ قصير، والقائمة الجانبية والشريط العلوي يبقيان في مكانهما بلا وميض */
@@ -1830,9 +1835,9 @@ dialog.modal::backdrop { animation: fade-in var(--dur-4) ease; }
 .nav-link .icon { box-sizing: content-box; width: 17px; height: 17px; padding: 7px; border-radius: var(--radius-sm); flex: none; opacity: 1; color: var(--nav-icon); background: var(--nav-tile); transition: background-color var(--dur-4), color var(--dur-4), box-shadow var(--dur-4), transform var(--dur-4); }
 .nav-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-link:hover { background: var(--sidebar-hover); color: var(--text); }
-.nav-link:hover .icon { background: var(--nav-tile-hover); color: var(--nav-icon-hover); transform: translateY(-1px) scale(1.06); }
-/* البند 64: الأيقونة تنضغط عند الضغط، وأيقونة الصفحة الحالية تظهر بنبضة قصيرة وشريطها يمتد (transform فقط) */
-.nav-link:active .icon { transform: scale(.9); transition-duration: var(--dur-1); }
+.nav-link:hover .icon { background: var(--nav-tile-hover); color: var(--nav-icon-hover); }
+/* طلب صاحب المشروع (2026-11-30): أيقونات القائمة ساكنة (لا حركة عند المرور أو الضغط أو فتح القائمة) حتى يبقى التمرير فيها هادئاً؛
+   شريط الصفحة الحالية وحده يمتد عند فتحها (transform فقط) */
 .nav-link:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .nav-link.is-active {
   color: var(--sidebar-active); font-weight: 650;
@@ -1847,40 +1852,7 @@ dialog.modal::backdrop { animation: fade-in var(--dur-4) ease; }
   background: var(--sidebar-accent); box-shadow: 0 0 12px var(--sidebar-accent);
   animation: nav-bar-in var(--dur-5) var(--ease-out);
 }
-.nav-link.is-active .icon { animation: nav-icon-in var(--dur-6) var(--ease-pop); }
-@keyframes nav-icon-in { from { transform: scale(.82); } }
 @keyframes nav-bar-in { from { transform: scaleY(0); } }
-/* البند 64 (كما في نموذج صاحب المشروع): يتحرك رسم الأيقونة نفسه (لا مربّعها) بحركة من معناها عند المرور أو التركيز،
-   وعلى الجوال تتحرك الأيقونات بالتتابع عند فتح القائمة. كل حركة تبدأ وتنتهي عند وضع الرسم الطبيعي. transform وopacity فقط */
-.nav-link .icon[class*="ni-"] { overflow: visible; }
-.nav-link .icon[class*="ni-"] > use { transform-box: view-box; transform-origin: 50% 50%; }
-.nav-link:is(:hover, :focus-visible) .icon.ni-grow > use, .sidebar-open .nav-link .icon.ni-grow > use { transform-origin: 50% 100%; animation: ni-grow .55s cubic-bezier(.3, 1.4, .5, 1) backwards; }
-.nav-link:is(:hover, :focus-visible) .icon.ni-blink > use, .sidebar-open .nav-link .icon.ni-blink > use { animation: ni-blink .8s ease backwards; }
-.nav-link:is(:hover, :focus-visible) .icon.ni-flip > use, .sidebar-open .nav-link .icon.ni-flip > use { animation: ni-flip .7s ease backwards; }
-.nav-link:is(:hover, :focus-visible) .icon.ni-hop > use, .sidebar-open .nav-link .icon.ni-hop > use { animation: ni-hop .6s ease backwards; }
-.nav-link:is(:hover, :focus-visible) .icon.ni-drop > use, .sidebar-open .nav-link .icon.ni-drop > use { animation: ni-drop .6s cubic-bezier(.3, 1.5, .5, 1) backwards; }
-.nav-link:is(:hover, :focus-visible) .icon.ni-ring > use, .sidebar-open .nav-link .icon.ni-ring > use { transform-origin: 50% 8%; animation: ni-ring .8s ease backwards; }
-.nav-link:is(:hover, :focus-visible) .icon.ni-pop > use, .sidebar-open .nav-link .icon.ni-pop > use { animation: ni-pop .5s cubic-bezier(.3, 1.4, .5, 1) backwards; }
-/* الترس يدور ربع دورة ويبقى ما دام المؤشر فوقه ثم يرجع بنعومة، وعند فتح القائمة يدور داخلًا */
-.nav-link .icon.ni-spin > use { transition: transform .7s cubic-bezier(.3, 1.3, .5, 1); }
-.nav-link:is(:hover, :focus-visible) .icon.ni-spin > use { transform: rotate(90deg); }
-.sidebar-open .nav-link .icon.ni-spin > use { animation: ni-spin .7s cubic-bezier(.3, 1.3, .5, 1) backwards; }
-.nav-link .nav-text { transition: transform var(--dur-3); }
-.nav-link:hover .nav-text { transform: translateX(-3px); }
-[dir="ltr"] .nav-link:hover .nav-text { transform: translateX(3px); }
-.sidebar-open .nav-group-inner > .nav-link:nth-child(2) .icon > use { animation-delay: 50ms; }
-.sidebar-open .nav-group-inner > .nav-link:nth-child(3) .icon > use { animation-delay: 100ms; }
-.sidebar-open .nav-group-inner > .nav-link:nth-child(4) .icon > use { animation-delay: 150ms; }
-.sidebar-open .nav-group-inner > .nav-link:nth-child(5) .icon > use { animation-delay: 200ms; }
-.sidebar-open .nav-group-inner > .nav-link:nth-child(n+6) .icon > use { animation-delay: 250ms; }
-@keyframes ni-grow { 35% { transform: scaleY(.55); } 70% { transform: scaleY(1.08); } }
-@keyframes ni-blink { 0% { opacity: .2; } 30% { opacity: 1; } 50% { opacity: .4; } }
-@keyframes ni-flip { 25% { transform: scaleX(0); } 50% { transform: scaleX(-1); } 75% { transform: scaleX(0); } }
-@keyframes ni-hop { 30% { transform: translateY(-5px); } 55% { transform: translateY(0); } 75% { transform: translateY(-2px); } }
-@keyframes ni-drop { 0% { transform: translateY(-9px); opacity: .25; } 60% { transform: translateY(1px); opacity: 1; } }
-@keyframes ni-ring { 15% { transform: rotate(16deg); } 30% { transform: rotate(-14deg); } 45% { transform: rotate(10deg); } 60% { transform: rotate(-6deg); } 75% { transform: rotate(3deg); } }
-@keyframes ni-spin { from { transform: rotate(-90deg); } }
-@keyframes ni-pop { 40% { transform: scale(1.18); } 70% { transform: scale(.96); } }
 .nav-badge { margin-inline-start: auto; min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 700; flex: none; }
 .nav-badge.is-danger { background: linear-gradient(135deg, #f43f5e, var(--danger)); color: #fff; box-shadow: 0 4px 10px -4px var(--danger); }
 mark.nav-hit { padding: 0 1px; border-radius: 3px; color: inherit; background: color-mix(in srgb, var(--warning) 32%, transparent); }
@@ -1938,10 +1910,7 @@ mark.nav-hit { padding: 0 1px; border-radius: 3px; color: inherit; background: c
 [data-sidebar-style="brand"] .sidebar-brand .brand-logo, [data-sidebar-style="brand"] .sidebar-brand .net-mark { box-shadow: 0 0 0 3px rgba(255, 255, 255, .22), 0 8px 18px -8px rgba(0, 0, 0, .5); }
 
 @media (prefers-reduced-motion: reduce) {
-  .nav-link:hover .icon, .nav-link:active .icon { transform: none; }
-  .nav-link.is-active .icon, .nav-link.is-active::before { animation: none; }
-  .nav-link .icon[class*="ni-"] > use { animation: none !important; transition: none !important; }
-  .nav-link:is(:hover, :focus-visible) .icon.ni-spin > use, .nav-link:hover .nav-text, [dir="ltr"] .nav-link:hover .nav-text { transform: none; }
+  .nav-link.is-active::before { animation: none; }
   .nav-group-items, .nav-chevron { transition: none; }
   .nav-group.is-toggling .nav-group-inner { animation: none; }
 }

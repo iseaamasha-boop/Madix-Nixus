@@ -330,11 +330,14 @@
     if (!Array.isArray(closed)) { closed = []; }
 
     // ظلّا حافتي التمرير على الغلاف (لا على حاوية التمرير): يُحدَّثان مرة لكل إطار وعند التغيّر فقط
-    var shell = nav.closest('[data-nav-body]') || nav, fadeNow = '', fadeQueued = false, lastY = 0;
+    var shell = nav.closest('[data-nav-body]') || nav, fadeNow = '', fadeQueued = false, lastY = 0, scrollable = null;
     function fadeApply() {
       fadeQueued = false;
       lastY = nav.scrollTop;
       var top = lastY > 2, bottom = lastY + nav.clientHeight < nav.scrollHeight - 2;
+      // التمرير يبقى داخل القائمة حين يكون فيها ما يُمرَّر (CSS: .sidebar-nav.is-scrollable)
+      var can = nav.scrollHeight > nav.clientHeight + 1;
+      if (can !== scrollable) { scrollable = can; nav.classList.toggle('is-scrollable', can); }
       var v = (top ? 'top ' : '') + (bottom ? 'bottom' : '');
       if (v === fadeNow) { return; }
       fadeNow = v;

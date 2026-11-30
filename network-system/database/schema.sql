@@ -1206,3 +1206,41 @@ CREATE TABLE IF NOT EXISTS undo_actions (
   UNIQUE KEY uq_undo_token (token),
   KEY idx_undo_expires (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS hotspot_pages (
+  id            INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  mode          ENUM('ready','custom') NOT NULL,
+  template      VARCHAR(30)  NULL,
+  settings      TEXT         NULL,
+  original      MEDIUMTEXT   NULL,
+  original_name VARCHAR(160) NULL,
+  original_from VARCHAR(160) NULL,
+  selectors     TEXT         NULL,
+  pick_token    CHAR(32)     NULL,
+  pick_until    DATETIME     NULL,
+  pick_last     VARCHAR(40)  NULL,
+  updated_by    INT UNSIGNED NULL,
+  created_at    DATETIME     NOT NULL,
+  updated_at    DATETIME     NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_hotspot_pages_mode (mode),
+  KEY idx_hotspot_pages_pick (pick_token)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS hotspot_page_deploys (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  router_id   INT UNSIGNED NOT NULL,
+  mode        ENUM('ready','custom') NOT NULL,
+  dir         VARCHAR(160) NULL,
+  old_dirs    TEXT         NULL,
+  original    MEDIUMTEXT   NULL,
+  page_hash   CHAR(40)     NULL,
+  status      ENUM('deployed','failed','restored','restore_failed') NOT NULL,
+  message     VARCHAR(255) NULL,
+  created_by  INT UNSIGNED NULL,
+  created_at  DATETIME     NOT NULL,
+  restored_at DATETIME     NULL,
+  PRIMARY KEY (id),
+  KEY idx_hpd_router (router_id, id),
+  CONSTRAINT fk_hpd_router FOREIGN KEY (router_id) REFERENCES routers (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -156,7 +156,7 @@
     ctx.fillStyle = color || '#000000';
     for (var r = 0; r < n; r++) {
       for (var c = 0; c < n; c++) {
-        // تجاوز بسيط يمنع ظهور خطوط بيضاء رفيعة بين الخلايا
+        // تجاوز Simple يمنع ظهور خطوط بيضاء رفيعة بين الخلايا
         if (qr.isDark(r, c)) { ctx.fillRect(x + c * cell, y + r * cell, cell + 0.6, cell + 0.6); }
       }
     }

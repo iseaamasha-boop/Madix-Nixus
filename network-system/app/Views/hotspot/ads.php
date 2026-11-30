@@ -1,7 +1,7 @@
 <?php
 /**
  * إعلانات صفحة الهوتسبوت.
- * @var App\Core\View $v @var array $ads @var array $routers @var int $interval
+ * @var App\Core\View $v @var array $ads @var array $routers @var int $interval @var array $pageAds
  */
 use App\Services\HotspotAds;
 
@@ -61,11 +61,16 @@ foreach ($ads as $a) {
 
   <div class="stack">
     <div class="panel">
-      <div class="panel-head"><h3><?= icon('file-code-2') ?>إظهارها على صفحة الدخول</h3></div>
+      <div class="panel-head"><h3><?= icon('file-code-2') ?>على صفحة الدخول</h3>
+        <?php if (can('hotspot.manage')): ?><div class="panel-tools"><a class="btn btn-sm" href="<?= e(url('/hotspot/page')) ?>"><?= icon('layout-template') ?>صفحة الدخول</a></div><?php endif; ?>
+      </div>
       <div class="panel-body stack" style="gap:10px">
-        <div class="text-sm">ضع هذا السطر في <span class="mono">login.html</span> حيث تريد ظهور الإعلانات:</div>
+        <dl class="kv">
+          <dt>صفحة جاهزة</dt><dd><?= $pageAds['ready'] ? '<span class="badge badge-success">تظهر</span>' : '<span class="badge badge-outline">مخفية</span>' ?></dd>
+          <dt>صفحتي</dt><dd><?= $pageAds['custom'] === null ? '<span class="text-muted">—</span>' : ($pageAds['custom'] ? '<span class="badge badge-success">تظهر</span>' : '<span class="badge badge-outline">مخفية</span>') ?></dd>
+        </dl>
+        <label class="field-label" for="ads-snippet">صفحة مكتوبة يدوياً</label>
         <div class="copyable"><pre class="code-block" id="ads-snippet" dir="ltr">&lt;div id="sn-ads"&gt;&lt;/div&gt;</pre><button type="button" class="btn btn-sm copy-btn" data-copy-target="#ads-snippet"><?= icon('copy') ?>نسخ</button></div>
-        <div class="text-sm text-muted">تعمل مع مكتبة الهوتسبوت المنشورة على الجهاز (حدّثها من «ربط الهوتسبوت» إن نُشرت قبل هذا التحديث).</div>
       </div>
     </div>
     <form class="panel" method="post" action="<?= e(url('/hotspot/ads/settings')) ?>">

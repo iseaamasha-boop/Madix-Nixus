@@ -73,27 +73,23 @@ return [
     },
     'menu icons, empty states and staggered cards (64, 63, 83)' => static function (Env $env) use ($css): void {
         $s = $css()['app.css'];
-        T::contains('.nav-link.is-active .icon { animation: nav-icon-in', $s, 'active menu icon pops');
-        // البند 64 كما في نموذج صاحب المشروع: كل أيقونة لها حركة من معناها على رسمها (لا مربّعها)، transform وopacity فقط
-        T::eq('grow', nav_anim('layout-dashboard'), 'charts grow');
-        T::eq('blink', nav_anim('router'), 'MikroTik devices blink');
-        T::eq('flip', nav_anim('credit-card'), 'cards flip');
-        T::eq('hop', nav_anim('users'), 'people hop');
-        T::eq('drop', nav_anim('map'), 'map pin drops');
-        T::eq('ring', nav_anim('bell'), 'bell rings');
-        T::eq('spin', nav_anim('settings'), 'settings spin');
-        T::eq('pop', nav_anim('something-else'), 'others pop');
-        foreach (['grow', 'blink', 'flip', 'hop', 'drop', 'ring', 'pop'] as $k) {
-            T::ok(preg_match('/\.nav-link:is\(:hover, :focus-visible\) \.icon\.ni-' . $k . ' > use, \.sidebar-open \.nav-link \.icon\.ni-' . $k . ' > use \{[^}]*animation: ni-' . $k . ' /', $s) === 1, 'ni-' . $k . ' plays on hover and when the menu opens');
-            T::ok(preg_match('/@keyframes ni-' . $k . ' \{([^{}]*\{[^{}]*\})+ \}/', $s, $kf) === 1 && !preg_match('/(?<![a-z-])(width|height|top|left|margin|padding)\s*:/', $kf[0]), 'ni-' . $k . ' uses transform/opacity only');
-        }
-        T::contains('.nav-link:is(:hover, :focus-visible) .icon.ni-spin > use { transform: rotate(90deg); }', $s, 'gear turns a quarter');
-        T::contains('.nav-link .icon[class*="ni-"] > use { animation: none !important; transition: none !important; }', $s, 'icon motion off under reduced motion');
+        // طلب صاحب المشروع (2026-11-30) بدل البند 64: أيقونات القائمة الجانبية ساكنة (لا حركة عند المرور أو الضغط أو فتح القائمة)
+        // حتى يبقى التمرير فيها هادئاً وناعماً؛ الشريط بجانب الصفحة الحالية وحده يمتد
+        T::ok(!function_exists('nav_anim'), 'no per-icon motion helper');
+        T::ok(preg_match('/@keyframes (ni-|nav-icon-in)/', $s) === 0, 'no menu icon keyframes');
+        T::ok(preg_match('/\.nav-link[^{]*\.icon[^{]*\{[^}]*\banimation:/', $s) === 0, 'menu icons never animate');
+        T::ok(preg_match('/\.nav-link:(hover|active)[^{]*\.icon[^{]*\{[^}]*\btransform:(?!\s*none)/', $s) === 0, 'menu icons do not move on hover or press');
+        T::ok(preg_match('/\.nav-link:hover \.nav-text \{[^}]*transform/', $s) === 0, 'menu text does not slide on hover');
         $side = (string) file_get_contents(APP_PATH . '/Views/partials/sidebar.php');
-        T::contains("icon(\$item[2], 'ni-' . nav_anim(\$item[2]))", $side, 'network menu icons carry their motion');
-        T::contains("icon(\$ic, 'ni-' . nav_anim(\$ic))", (string) file_get_contents(APP_PATH . '/Views/layouts/admin.php'), 'admin menu icons carry their motion');
+        T::contains('<?= icon($item[2]) ?>', $side, 'network menu icons are plain');
+        T::contains('<?= icon($ic) ?>', (string) file_get_contents(APP_PATH . '/Views/layouts/admin.php'), 'admin menu icons are plain');
+        // التمرير: يبقى داخل القائمة حين يكون فيها ما يُمرَّر، ومكان شريط التمرير محجوز (لا انزياح بين الصفحات)
+        T::contains('.sidebar-nav.is-scrollable { overscroll-behavior: contain; }', $s, 'sidebar scroll stays in the sidebar');
+        T::contains("nav.classList.toggle('is-scrollable', can)", (string) file_get_contents(PUBLIC_PATH . '/assets/js/app.js'), 'set only when the menu overflows');
+        T::contains('html { scrollbar-gutter: stable; }', $s, 'no sideways jump between pages');
+        T::contains('html { scroll-behavior: smooth; }', $s, 'smooth jumps within a page');
         T::contains('animation: nav-bar-in', $s, 'active menu bar grows');
-        T::contains('.nav-link.is-active .icon, .nav-link.is-active::before { animation: none; }', $s, 'menu motion off under reduced motion');
+        T::contains('.nav-link.is-active::before { animation: none; }', $s, 'menu bar motion off under reduced motion');
         T::contains('.empty:has(> .icon:first-child)::before {', $s, 'empty state illustration');
         T::contains("--empty-art: url(\"data:image/svg+xml,", $s, 'illustration is an inline SVG (no request)');
         T::contains('@media (prefers-reduced-motion: reduce) { .empty:has(> .icon:first-child)::before { animation: none; } }', $s, 'illustration still under reduced motion');

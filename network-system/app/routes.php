@@ -62,8 +62,11 @@ return static function (Router $r): void {
     $r->get('/api/router/event', [ApiController::class, 'routerEvent'], $public);
     $r->get('/hotspot/sdk/config/{key:[a-f0-9]{32}}.js', [ApiController::class, 'sdkConfig'], $public);
     $r->get('/hotspot/sdk/sohaibnet.js', [ApiController::class, 'sdkFile'], $public);
-    // المكتبة نفسها باسم الشبكة (galaxy.js)
+    // المكتبة نفسها باسم الشبكة (galaxy.js)، وملفات صفحة الهوتسبوت التي ينزّلها جهاز MikroTik بمفتاحه
     $r->get('/hotspot/sdk/{name:[a-z0-9][a-z0-9-]{1,45}}.js', [ApiController::class, 'sdkNamed'], $public);
+    $r->get('/hotspot/page/files/{key:[a-f0-9]{32}}/{file:[a-z0-9][a-z0-9.-]{0,60}}', [\App\Controllers\HotspotPageController::class, 'file'], ['auth' => false, 'csrf' => false]);
+    // نقرة شاشة التحديد من داخل الإطار المعزول (برمز سري لمرة واحدة، بلا جلسة)
+    $r->get('/hotspot/page/pick/{token:[a-f0-9]{32}}', [\App\Controllers\HotspotPageController::class, 'pick'], ['auth' => false, 'csrf' => false]);
     // سكربت ربط جهاز MikroTik يجلبه الجهاز بنفسه (رمز سري صالح 24 ساعة)
     $r->get('/routers/setup/{token:[a-f0-9]{40}}.rsc', [RouterConnectController::class, 'fetch'], ['auth' => false, 'csrf' => false]);
     $r->get('/cron', [ApiController::class, 'cron'], ['auth' => false, 'csrf' => false]);
@@ -434,6 +437,20 @@ return static function (Router $r): void {
     $r->post('/hotspot/deploy', [HotspotController::class, 'deploy'], ['perm' => 'hotspot.manage']);
     $r->get('/hotspot/download/{id}', [HotspotController::class, 'download'], ['perm' => 'hotspot.manage']);
     $r->get('/hotspot/log', [HotspotController::class, 'log'], ['perm' => 'hotspot.log']);
+    // صفحة الهوتسبوت على أجهزة MikroTik: «صفحة جاهزة» و«اربط صفحتي» والنشر والاسترجاع
+    $page = ['perm' => 'hotspot.manage'];
+    $r->get('/hotspot/page', [\App\Controllers\HotspotPageController::class, 'index'], $page);
+    $r->post('/hotspot/page/ready', [\App\Controllers\HotspotPageController::class, 'saveReady'], $page);
+    $r->post('/hotspot/page/preview', [\App\Controllers\HotspotPageController::class, 'preview'], $page);
+    $r->post('/hotspot/page/custom', [\App\Controllers\HotspotPageController::class, 'upload'], $page);
+    $r->post('/hotspot/page/custom/read', [\App\Controllers\HotspotPageController::class, 'readFromRouter'], $page);
+    $r->get('/hotspot/page/custom/source', [\App\Controllers\HotspotPageController::class, 'source'], $page);
+    $r->post('/hotspot/page/custom/selectors', [\App\Controllers\HotspotPageController::class, 'saveSelectors'], $page);
+    $r->get('/hotspot/page/custom/download/{which:orig|linked}', [\App\Controllers\HotspotPageController::class, 'download'], $page);
+    $r->post('/hotspot/page/pick/start', [\App\Controllers\HotspotPageController::class, 'pickStart'], $page);
+    $r->get('/hotspot/page/pick/state', [\App\Controllers\HotspotPageController::class, 'pickState'], $page);
+    $r->post('/hotspot/page/deploy', [\App\Controllers\HotspotPageController::class, 'deploy'], $page);
+    $r->post('/hotspot/page/restore', [\App\Controllers\HotspotPageController::class, 'restore'], $page);
     $r->get('/hotspot/ads', [HotspotAdController::class, 'index'], ['perm' => 'hotspot.ads']);
     $r->get('/hotspot/ads/create', [HotspotAdController::class, 'create'], ['perm' => 'hotspot.ads']);
     $r->post('/hotspot/ads', [HotspotAdController::class, 'store'], ['perm' => 'hotspot.ads']);

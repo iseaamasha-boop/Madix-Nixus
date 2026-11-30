@@ -12,7 +12,7 @@ use Throwable;
 final class Migrator
 {
     /** نسخة البنية التي تتوقعها الشيفرة الحالية */
-    public const VERSION = 23;
+    public const VERSION = 24;
 
     private static bool $checked = false;
 
@@ -199,6 +199,10 @@ final class Migrator
             case 23:
                 // الخريطة: راوترات باسمها وروابط بين أي نقطتين (موقع، جهاز MikroTik، راوتر)
                 self::createTables(['map_nodes', 'map_links']);
+                break;
+            case 24:
+                // صفحة الهوتسبوت على أجهزة MikroTik: «صفحة جاهزة» و«اربط صفحتي»، وسجل النشر لكل جهاز (للاسترجاع)
+                self::createTables(['hotspot_pages', 'hotspot_page_deploys']);
                 break;
         }
     }

@@ -16,7 +16,7 @@
   function esc(s) { return SN.esc(s); }
   function icon(n) { return SN.icon(n); }
 
-  // توحيد الكتابة العربية (الهمزات, التاء المربوطة, الألف المقصورة, التشكيل والتطويل, Numbers)
+  // توحيد الكتابة العربية (الهمزات, التاء Linked, الألف المقصورة, التشكيل والتطويل, Numbers)
   function norm(s) {
     return String(s || '').toLowerCase()
       .replace(/[ً-ٰٟـ]/g, '')
@@ -59,7 +59,7 @@
     try { localStorage.setItem(RECENT, JSON.stringify(r.slice(0, 6))); } catch (e) { /* Storage Unavailable */ }
   }
 
-  // صيغ الكلمة: بلا “ال” وبلا لاحقة الجمع or التاء المربوطة (“subscribers” تجد “Subscribers”)
+  // صيغ الكلمة: بلا “ال” وبلا لاحقة الجمع or التاء Linked (“subscribers” تجد “Subscribers”)
   function forms(w) {
     var s = w;
     if (s.indexOf('ال') === 0 && s.length > 4) { s = s.slice(2); }

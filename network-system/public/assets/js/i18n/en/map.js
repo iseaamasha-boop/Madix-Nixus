@@ -205,7 +205,7 @@
 
   // ------------------------------------------------------------------------
   // Device and site names on the map: ظاهرة دائماً تحت العلامة, وما يتصادم منها يُخفى كما in Google Maps
-  // (MikroTik devices أولاً then Sites), وتظهر عند التكبير or بالمرور on العلامة
+  // (MikroTik devices أولاً then Sites), and Shown عند التكبير or بالمرور on العلامة
   // ------------------------------------------------------------------------
   function label(m, text, cls, dy) {
     var t = m.getTooltip();
