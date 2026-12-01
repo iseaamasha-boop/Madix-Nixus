@@ -660,6 +660,44 @@ return [
         T::contains("connect-src 'none'", $sh, 'the preview cannot reach the network');
         T::ok(strpos($sh, "connect-src 'none'") < strpos($sh, 'window.XMLHttpRequest=X'), 'the policy comes before any script');
         T::notContains('http-equiv="refresh"', (string) ($pv('alogin.html')['json']['html'] ?? ''), 'no automatic redirect in the preview');
+        // الإطار يبقى على الصفحة: روابط MikroTik والروابط النسبية إلى رابط في النظام يرد 204 (بلا جلسة)
+        $stay = $t['path'] . '/hotspot/page/stay/';
+        $anon = $env->http();
+        $ah = (string) ($pv('alogin.html')['json']['html'] ?? '');
+        T::contains('<base href="' . $stay . '" target="_self">', $ah, 'relative links resolve under the stay link');
+        T::notContains('example.com', $ah, 'no sample link to another site');
+        T::notContains('10.5.50.1', $ah, 'no sample link to the router');
+        T::ok(strpos($ah, '<base href=') < strpos($ah, "connect-src 'none'") && strpos($ah, "connect-src 'none'") < strpos($ah, '<script'), 'base, then the policy, then the first script');
+        T::contains('window.open=function(){return null;}', $ah, 'popups answered as a popup blocker would, without console errors');
+        foreach (['', 'orig', 'status.html?x=1', 'a/b/c.png'] as $rest) {
+            $r = $anon->get($stay . $rest);
+            T::ok($r['status'] === 204 && $r['body'] === '', 'stay link ' . $rest . ': 204, empty, no login');
+        }
+        // alogin.html الافتراضية من MikroTik: التحويل بسكربت بعد التحميل يذهب إلى رابط البقاء، والحارس قبل أي سكربت للصفحة
+        $mt = "<html>\n<head>\n<title>mikrotik hotspot > redirect</title>\n" . '<meta http-equiv="refresh" content="2; url=$(link-redirect)">'
+            . "\n<script language=\"JavaScript\">\nfunction startClock() {\n" . "\tlocation.href = unescape('$(link-redirect-esc)');\n}\n</script>\n</head>\n"
+            . '<body onLoad="startClock()">You are logged in <a href="$(link-redirect)">here</a> <a href="$(link-status)">status</a></body>' . "\n</html>\n";
+        Tenant::enter(Platform::tenantBySlug($t['slug']));
+        try {
+            $doc = HotspotBundle::previewPage($mt, 'alogin.html', ['alogin.html' => $mt], HotspotPage::sampleVars(), [], '/n/hotspot/page/stay/');
+            T::contains("unescape('%2Fn%2Fhotspot%2Fpage%2Fstay%2Forig')", $doc, 'the redirect after login goes to the stay link');
+            T::contains('<a href="/n/hotspot/page/stay/orig">here</a> <a href="/n/hotspot/page/stay/status">', $doc, 'MikroTik links too');
+            T::notContains('http-equiv="refresh"', $doc);
+            T::ok(str_starts_with($doc, '<base href="/n/hotspot/page/stay/" target="_self">'), 'no doctype: the guard opens the document');
+            $early = "<!DOCTYPE html>\n<script>var early=1;</script>\n<html><head><title>x</title></head><body>x</body></html>";
+            T::ok(str_starts_with(HotspotBundle::previewPage($early, 'x.html', ['x.html' => $early], HotspotPage::sampleVars(), [], '/s/'), "<!DOCTYPE html>\n<base href=\"/s/\""), 'after the doctype (standards mode kept) and before a script that comes before <head>');
+            $xhtml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">' . "\n<html><head></head><body>x</body></html>";
+            $doc = HotspotBundle::previewPage($xhtml, 'x.html', ['x.html' => $xhtml], HotspotPage::sampleVars(), [], '/s/');
+            T::ok(strpos($doc, '<base href="/s/"') > strpos($doc, 'xhtml1-transitional.dtd">'), 'after an XHTML doctype with its XML line');
+            // الصفحة الجاهزة: صفحة بعد الدخول بلا تحديث تلقائي في المعاينة، وروابطها إلى رابط البقاء
+            $ready = HotspotPage::previewDocument(HotspotPage::readyFiles(HotspotPage::readySettings()), 'alogin.html', null, [], '/n/hotspot/page/stay/');
+            T::notContains('http-equiv="refresh"', $ready, 'ready page after login: no automatic redirect in the preview');
+            T::contains('href="/n/hotspot/page/stay/orig"', $ready, 'ready page: links to the stay link');
+            T::notContains('example.com', $ready);
+            T::contains('http-equiv="refresh"', HotspotPage::readyFiles(HotspotPage::readySettings())['alogin.html'], 'the page sent to MikroTik keeps its redirect');
+        } finally {
+            Tenant::leave();
+        }
         T::contains('SN_TR', (string) ($pv('error.html')['json']['html'] ?? ''), 'error page with its Arabic message');
         T::eq(['image', 'data:image/png;base64,' . base64_encode($f['img/logo.png'])], [$pv('img/logo.png')['json']['kind'] ?? null, $pv('img/logo.png')['json']['data'] ?? null], 'image as data:');
         T::eq(['text', $f['css/style.css']], [$pv('css/style.css')['json']['kind'] ?? null, $pv('css/style.css')['json']['text'] ?? null], 'stylesheet as text');

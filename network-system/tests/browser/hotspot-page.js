@@ -31,6 +31,12 @@ const HS = 'http://10.5.50.1';
 const OLD_ANDROID = 'Mozilla/5.0 (Linux; U; Android 4.4.2; ar-ps; GT-I9300 Build/KOT49H) AppleWebKit/534.30 (KHTML, like Gecko) Version/4.0 Mobile Safari/534.30';
 const CHAP_ID = '\\371';
 const CHAP_CHALLENGE = '\\357\\015\\330\\013\\021\\234\\145\\245\\303\\253\\142\\246\\133\\175\\375\\316';
+// صفحة بعد الدخول الافتراضية في RouterOS: تحويل تلقائي بعد ثانيتين وتحويل بسكربت عند التحميل
+const MT_ALOGIN = '<html>\n<head>\n<title>mikrotik hotspot > redirect</title>\n<meta http-equiv="refresh" content="2; url=$(link-redirect)">\n'
+  + '<meta http-equiv="pragma" content="no-cache">\n<script language="JavaScript">\n<!--\n    function startClock() {\n\t$(if popup == \'true\')\n'
+  + '\topen(\'$(link-status)\', \'hotspot_status\', \'toolbar=0,location=0,directories=0,status=0,menubars=0,resizable=1,width=290,height=200\');\n\t$(endif)\n'
+  + '\tlocation.href = unescape(\'$(link-redirect-esc)\');\n    }\n//-->\n</script>\n</head>\n<body onLoad="startClock()">\n'
+  + '<table width="100%" height="100%"><tr><td align="center" valign="middle">You are logged in<br><br>If nothing happens, click <a href="$(link-redirect)">here</a></td></tr></table>\n</body>\n</html>\n';
 
 let fails = 0;
 function ok(cond, msg) {
@@ -339,6 +345,14 @@ async function readySuite(browser) {
   await p.click('[data-hp-pages] [data-page="status"]');
   await p.waitForFunction(() => /متصل/.test((document.querySelector('[data-hp-frame]') || {}).getAttribute('srcdoc') || ''), null, { timeout: 8000 }).catch(() => {});
   ok(/متصل/.test(await p.$eval('[data-hp-frame]', (f) => f.getAttribute('srcdoc'))), 'status page preview');
+  // صفحة بعد الدخول (فيها تحويل تلقائي بعد 5 ثوانٍ على الجهاز): تبقى في الإطار
+  const away = [];
+  const onNav = (f) => { if (f !== p.mainFrame() && !/^about:(srcdoc|blank)/.test(f.url())) { away.push(f.url()); } };
+  p.on('framenavigated', onNav);
+  await p.click('[data-hp-pages] [data-page="alogin"]');
+  await p.waitForTimeout(6500);
+  p.off('framenavigated', onNav);
+  ok(away.length === 0 && /متابعة التصفح/.test(await frame().locator('body').innerText().catch(() => '')), 'page after login stays in the frame after its redirect time ' + away.join(', '));
   // الخطأ في المعاينة: زر الدخول يعرض الرسالة في عنصر الصفحة
   await p.click('[data-hp-pages] [data-page="login"]');
   await p.waitForTimeout(900);
@@ -618,6 +632,31 @@ async function folderSuite(browser) {
   await p.click('[data-hp-custom-pages] [data-page="login"]');
   await p.waitForFunction(() => /data:image\/png;base64/.test((document.querySelector('[data-hp-picker]') || {}).getAttribute('srcdoc') || '') && /SNHotspot\.auto/.test((document.querySelector('[data-hp-picker]') || {}).getAttribute('srcdoc') || ''), null, { timeout: 8000 }).catch(() => {});
   ok(/data:image\/png;base64/.test(await p.$eval('[data-hp-picker]', (f) => f.getAttribute('srcdoc') || '')), 'login preview shows the logo from the folder');
+  // صفحة بعد الدخول الافتراضية من MikroTik (تحويل تلقائي وتحويل بسكربت عند التحميل): المعاينة لا تغادر الصفحة
+  const rdir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnx-redirect-'));
+  fs.writeFileSync(path.join(rdir, 'alogin.html'), MT_ALOGIN);
+  await p.setInputFiles('#hp-files', [path.join(rdir, 'alogin.html')]);
+  await Promise.all([p.waitForNavigation(), p.click('[data-hp-send]')]);
+  fs.rmSync(rdir, { recursive: true, force: true });
+  await p.waitForSelector('[data-hp-preview-dialog][open]', { timeout: 8000 }).catch(() => {});
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => !document.querySelector('[data-hp-preview-dialog]').open, null, { timeout: 3000 }).catch(() => {});
+  const left = [];
+  const stays = [];
+  const onLeft = (f) => { if (f !== p.mainFrame() && !/^about:(srcdoc|blank)/.test(f.url())) { left.push(f.url()); } };
+  const onStay = (r) => { if (/\/hotspot\/page\/stay\//.test(r.url())) { stays.push(r.url()); } };
+  p.on('framenavigated', onLeft);
+  p.on('request', onStay);
+  await p.click('[data-hp-folder-list] [data-hp-file="alogin.html"] [data-hp-preview]');
+  await p.waitForSelector('[data-hp-pv-body] iframe', { timeout: 8000 }).catch(() => {});
+  await p.waitForTimeout(3000);
+  const af = await (await p.$('[data-hp-pv-body] iframe')).contentFrame();
+  ok(left.length === 0 && af && af.url() === 'about:srcdoc' && /You are logged in/.test(await af.evaluate(() => document.body.innerText).catch(() => '')), 'MikroTik alogin.html: its redirect after login stays in the frame ' + left.join(', '));
+  ok(stays.some((u) => /\/stay\/orig$/.test(u)), 'the redirect went to the stay link (204): ' + stays.join(', '));
+  p.off('framenavigated', onLeft);
+  p.off('request', onStay);
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(300);
   // الدفعات بعد ذلك
   // رفع على دفعات (اختيار أكبر من حد الخادم): المتصفح يرسل دفعتين ويعرض النتيجة
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mnx-batch-'));

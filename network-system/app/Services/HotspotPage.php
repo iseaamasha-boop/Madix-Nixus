@@ -321,17 +321,53 @@ final class HotspotPage
      * صفحة المعاينة في اللوحة: الصفحة بقيم MikroTik تجريبية، والمكتبة نفسها مضمّنة مع واجهة وهمية
      * ترد ببيانات الشبكة (الباقات والإعلانات) فلا يتصل الإطار المعزول بالنظام ولا يُحسب ظهور للإعلانات.
      */
-    public static function previewDocument(array $files, string $page, ?array $logo, array $data): string
+    public static function previewDocument(array $files, string $page, ?array $logo, array $data, string $stay = ''): string
     {
-        $vars = self::sampleVars($page === 'error.html' ? ['error' => 'invalid username or password'] : []);
+        $vars = self::stayVars(self::sampleVars($page === 'error.html' ? ['error' => 'invalid username or password'] : []), $stay);
         $html = self::servlet((string) ($files[$page] ?? $files['login.html']), $vars);
         $html = str_replace("<script src=\"sn-config.js\"></script>\n<script src=\"" . self::h(HotspotSdk::sdkName()) . "\"></script>\n", self::previewShim($data), $html);
         if ($logo) {
             $uri = 'data:image/' . (str_ends_with($logo[0], '.png') ? 'png' : 'jpeg') . ';base64,' . base64_encode($logo[1]);
             $html = str_replace('src="' . self::h($logo[0]) . '"', 'src="' . $uri . '"', $html);
         }
-        // روابط الصفحة لا تنقل الإطار إلى مكان آخر
-        return str_replace('<head>', "<head>\n<base target=\"_self\">", $html);
+        // الإطار يبقى على الصفحة: بلا تحديث تلقائي (صفحة بعد الدخول)، والروابط لا تنقل
+        return self::previewGuard($html, $stay);
+    }
+
+    /**
+     * روابط MikroTik في المعاينة: كلها إلى رابط في النظام يرد 204 (`$stay`)، فيُلغي المتصفح أي انتقال إليها ويبقى الإطار
+     * على الصفحة (كالتحويل بعد الدخول في alogin.html الافتراضية: location.href = unescape('$(link-redirect-esc)'))
+     */
+    public static function stayVars(array $vars, string $stay): array
+    {
+        if ($stay === '') {
+            return $vars;
+        }
+        foreach (['link-login-only' => 'login', 'link-login' => 'login', 'link-orig' => 'orig', 'link-redirect' => 'orig',
+            'link-status' => 'status', 'link-logout' => 'logout', 'link-advert' => 'advert'] as $k => $to) {
+            $vars[$k] = $stay . $to;
+        }
+        return $vars;
+    }
+
+    /**
+     * أول ما في وثيقة المعاينة، بعد DOCTYPE حتى لا يتغير وضع العرض وقبل أي سكربت: الأساس إلى رابط البقاء (فالروابط
+     * النسبية مثل status.html لا تفتح اللوحة داخل الإطار)، وسياسة تمنع الاتصال بالشبكة وإرسال النماذج والإطارات،
+     * والنقر على الروابط لا ينقل، والنوافذ المنبثقة والتنبيهات تُرد كما يردها مانع النوافذ (بلا رسائل خطأ).
+     * التحديث التلقائي (meta refresh) و<base> الصفحة يُزالان.
+     */
+    public static function previewGuard(string $html, string $stay): string
+    {
+        $html = (string) preg_replace('/<meta\b[^>]*http-equiv\s*=\s*["\']?\s*refresh[^>]*>/i', '', $html);
+        $html = (string) preg_replace('/<base\b[^>]*>/i', '', $html);
+        $guard = '<base' . ($stay !== '' ? ' href="' . self::h($stay) . '"' : '') . " target=\"_self\">\n"
+            . '<meta http-equiv="Content-Security-Policy" content="default-src data: blob: https: http: \'unsafe-inline\' \'unsafe-eval\'; connect-src \'none\'; form-action \'none\'; frame-src \'none\'; object-src \'none\'">' . "\n"
+            . "<script>(function(){window.open=function(){return null;};window.alert=function(){};window.confirm=function(){return false;};window.prompt=function(){return null;};"
+            . "document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href],area[href]'):null;if(a){e.preventDefault();}},true);})();</script>\n";
+        if (preg_match('/^\s*(?:<\?xml[^>]*>\s*)?(?:<!--.*?-->\s*)*<!doctype[^>]*>/is', $html, $m)) {
+            return $m[0] . "\n" . $guard . substr($html, strlen($m[0]));
+        }
+        return $guard . $html;
     }
 
     /**

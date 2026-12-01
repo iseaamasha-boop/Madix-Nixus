@@ -67,6 +67,9 @@ return static function (Router $r): void {
     $r->get('/hotspot/page/files/{key:[a-f0-9]{32}}/{file:[a-z0-9][a-z0-9.-]{0,60}}', [\App\Controllers\HotspotPageController::class, 'file'], ['auth' => false, 'csrf' => false]);
     // نقرة شاشة التحديد من داخل الإطار المعزول (برمز سري لمرة واحدة، بلا جلسة)
     $r->get('/hotspot/page/pick/{token:[a-f0-9]{32}}', [\App\Controllers\HotspotPageController::class, 'pick'], ['auth' => false, 'csrf' => false]);
+    // المعاينة الكاملة لصفحات الهوتسبوت: روابطها وتحويلاتها تصل هنا فيرد 204 ويبقى الإطار على الصفحة (بلا جلسة ولا أثر)
+    $r->get('/hotspot/page/stay', [\App\Controllers\HotspotPageController::class, 'stay'], ['auth' => false, 'csrf' => false]);
+    $r->get('/hotspot/page/stay/{rest:.+}', [\App\Controllers\HotspotPageController::class, 'stay'], ['auth' => false, 'csrf' => false]);
     // سكربت ربط جهاز MikroTik يجلبه الجهاز بنفسه (رمز سري صالح 24 ساعة)
     $r->get('/routers/setup/{token:[a-f0-9]{40}}.rsc', [RouterConnectController::class, 'fetch'], ['auth' => false, 'csrf' => false]);
     $r->get('/cron', [ApiController::class, 'cron'], ['auth' => false, 'csrf' => false]);

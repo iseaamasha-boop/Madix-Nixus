@@ -745,12 +745,13 @@ final class HotspotBundle
      * الصفحة كاملة كما يراها الزبون على هاتفه، للمعاينة في اللوحة: النسخة المربوطة بقيم MikroTik تجريبية، وأنماطها وصورها
      * وخطوطها وسكربتاتها من المجلد مضمّنة، والمكتبة نفسها مع واجهة وهمية (HotspotPage::previewShim) مكان ملف الإعداد والمكتبة،
      * فتظهر بطاقة الوقت والرصيد والإعلانات ورسالة الخطأ بالعربية كما على الجهاز.
-     * بلا تحويل تلقائي (meta refresh) ولا base من الصفحة، وسياسة أمان تمنع اتصالها بالشبكة وإرسال النماذج والإطارات،
-     * والروابط لا تنقل الإطار. تُعرض في إطار sandbox="allow-scripts" بلا نفس الأصل.
+     * الإطار يبقى على الصفحة: روابط MikroTik والروابط النسبية إلى `$stay` (رابط يرد 204، فيُلغى التحويل بعد الدخول وغيره)،
+     * وبلا تحويل تلقائي (meta refresh) ولا base من الصفحة، وسياسة أمان تمنع اتصالها بالشبكة وإرسال النماذج والإطارات،
+     * والنقر على الروابط لا ينقل (HotspotPage::previewGuard). تُعرض في إطار sandbox="allow-scripts" بلا نفس الأصل.
      */
-    public static function previewPage(string $html, string $path, array $files, array $vars, array $data): string
+    public static function previewPage(string $html, string $path, array $files, array $vars, array $data, string $stay = ''): string
     {
-        $html = HotspotPage::servlet($html, $vars);
+        $html = HotspotPage::servlet($html, HotspotPage::stayVars($vars, $stay));
         $html = (string) preg_replace('/<meta\b[^>]*http-equiv\s*=\s*["\']?\s*refresh[^>]*>/i', '', $html);
         $html = (string) preg_replace('/<base\b[^>]*>/i', '', $html);
         $names = array_map(static fn (string $n): string => preg_quote($n, '#'), array_unique(['sn-config.js', HotspotSdk::SDK_FILE, HotspotSdk::sdkName()]));
@@ -767,14 +768,7 @@ final class HotspotBundle
             },
             $html
         );
-        $html = self::inline($html, $path, $files);
-        $guard = '<meta http-equiv="Content-Security-Policy" content="default-src data: blob: https: http: \'unsafe-inline\' \'unsafe-eval\'; connect-src \'none\'; form-action \'none\'; frame-src \'none\'; object-src \'none\'; base-uri \'none\'">'
-            . "\n<base target=\"_self\">\n<script>document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(a){e.preventDefault();}},true);</script>";
-        if (preg_match('/<head\b[^>]*>/i', $html, $m, PREG_OFFSET_CAPTURE)) {
-            $at = $m[0][1] + strlen($m[0][0]);
-            return substr($html, 0, $at) . "\n" . $guard . "\n" . substr($html, $at);
-        }
-        return $guard . "\n" . $html;
+        return HotspotPage::previewGuard(self::inline($html, $path, $files), $stay);
     }
 
     /** صفحات المعاينة معاً: صفحات الجذر (الدخول والحالة وبعد الدخول والخروج والخطأ وغيرها)، بلا صفحات التحويل وبلا مجلد xml */

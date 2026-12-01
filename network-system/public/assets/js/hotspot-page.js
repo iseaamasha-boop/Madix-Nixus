@@ -25,6 +25,12 @@
     });
   }
 
+  // وثيقة في إطار معاينة: روابط الصفحة وتحويلاتها تذهب إلى رابط في النظام يرد 204 فيبقى الإطار على الصفحة
+  function setDoc(frame, html, sandbox) {
+    frame.setAttribute('sandbox', sandbox);
+    frame.setAttribute('srcdoc', html);
+  }
+
   // ------------------------------------------------------------------
   // المعاينة: كل صفحة كاملة كما يراها الزبون على هاتفه (المربوطة بسكربتاتها، والمكتبة بواجهة وهمية ببيانات الشبكة:
   // بطاقة الوقت والرصيد والإعلانات ورسالة الخطأ بالعربية) في إطار جوال معزول (allow-scripts بلا نفس الأصل)،
@@ -62,8 +68,7 @@
     var phone = function (html, label) {
       var ph = el('div', 'hp-phone hp-pv-phone'), screen = el('div', 'hp-screen'), frame = el('iframe');
       frame.setAttribute('title', label);
-      frame.setAttribute('sandbox', 'allow-scripts');
-      frame.setAttribute('srcdoc', html);
+      setDoc(frame, html, 'allow-scripts');
       screen.appendChild(frame);
       ph.appendChild(screen);
       var fit = function () {
@@ -281,7 +286,7 @@
       fetch(form.getAttribute('data-preview'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': CSRF } })
         .then(json).then(function (d) {
           if (my !== seq || !d || !d.ok) { return; }
-          frame.setAttribute('srcdoc', d.html);
+          setDoc(frame, d.html, 'allow-scripts');
           var l = $('[data-size-login]'), f = $('[data-size-folder]');
           if (l) { l.textContent = kb(d.sizes.login); l.classList.toggle('is-over', d.sizes.login > d.budget.login); }
           if (f) { f.textContent = kb(d.sizes.folder); f.classList.toggle('is-over', d.sizes.folder > d.budget.folder); }
@@ -535,8 +540,7 @@
     var style = copy.createElement('style');
     style.textContent = '[data-mdx]{cursor:crosshair!important}[data-mdx]:hover,[data-mdx]:focus{outline:2px dashed #2453d6!important;outline-offset:2px}' + mark;
     (copy.head || copy.documentElement).appendChild(style);
-    picker.setAttribute('sandbox', step === 'done' ? '' : 'allow-forms');
-    picker.setAttribute('srcdoc', '<!DOCTYPE html>' + copy.documentElement.outerHTML.replace('</body>', extra + '</body>'));
+    setDoc(picker, '<!DOCTYPE html>' + copy.documentElement.outerHTML.replace('</body>', extra + '</body>'), step === 'done' ? '' : 'allow-forms');
   }
 
   function show(key, sel) {
@@ -603,8 +607,7 @@
     markPage(pg);
     fetch(picker.getAttribute('data-preview') + '?path=' + encodeURIComponent(pg + '.html'), { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(json).then(function (d) {
       if (!d || !d.ok || d.kind !== 'page' || pageView !== pg || step !== 'done') { return; }
-      picker.setAttribute('sandbox', 'allow-scripts');
-      picker.setAttribute('srcdoc', d.html);
+      setDoc(picker, d.html, 'allow-scripts');
     })['catch'](function () {});
   }
   if (custPages) {

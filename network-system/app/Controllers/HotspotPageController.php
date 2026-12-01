@@ -49,7 +49,7 @@ final class HotspotPageController extends Controller
             'routers' => $routers, 'settings' => $settings, 'ready' => $ready, 'custom' => $custom, 'sizes' => HotspotPage::sizes($files),
             'customSettings' => $customSettings + ['show_ads' => true], 'detect' => $detect, 'selectors' => $selectors, 'tab' => $tab,
             'panel' => Settings::panelUrl(), 'sdkName' => HotspotSdk::sdkName(),
-            'previewHtml' => HotspotPage::previewDocument($files, 'login.html', HotspotPage::logoFile($settings['logo']), $this->previewData()),
+            'previewHtml' => HotspotPage::previewDocument($files, 'login.html', HotspotPage::logoFile($settings['logo']), $this->previewData(), $this->stayUrl()),
             'bundle' => $bundle, 'missing' => $custom || $bundle ? HotspotBundle::missingNow($custom) : [],
             'linkedPages' => $this->linkedPages($custom, $bundle), 'report' => (array) ($customSettings['report'] ?? []),
             'uploadLimits' => ['files' => max(1, (int) ini_get('max_file_uploads')), 'bytes' => $this->postMax()],
@@ -182,7 +182,7 @@ final class HotspotPageController extends Controller
         }
         $files = HotspotPage::readyFiles($s, $logo, $bgUrl);
         $page = in_array($request->str('page'), ['login', 'status', 'alogin', 'logout', 'error'], true) ? $request->str('page') : 'login';
-        $html = HotspotPage::previewDocument($files, $page . '.html', $logo, $this->previewData());
+        $html = HotspotPage::previewDocument($files, $page . '.html', $logo, $this->previewData(), $this->stayUrl());
         return json_response([
             'ok' => true, 'html' => $html, 'sizes' => HotspotPage::sizes($files), 'errors' => $errors,
             'budget' => ['login' => HotspotPage::LOGIN_BUDGET, 'folder' => HotspotPage::FOLDER_BUDGET],
@@ -477,7 +477,7 @@ final class HotspotPageController extends Controller
             $out['kind'] = 'page';
             $out['complete'] = true;
             $out['linked'] = (bool) $pub[$path]['linked'];
-            $out['html'] = HotspotBundle::previewPage($pub[$path]['content'], $path, $files, $this->sampleFor($path), $this->previewData());
+            $out['html'] = HotspotBundle::previewPage($pub[$path]['content'], $path, $files, $this->sampleFor($path), $this->previewData(), $this->stayUrl());
         } elseif (in_array($role, ['image', 'font', 'media'], true)) {
             $out['kind'] = $role;
             $out['mime'] = HotspotBundle::MIME[$ext] ?? 'application/octet-stream';
@@ -489,6 +489,21 @@ final class HotspotPageController extends Controller
             $out['text'] = $out['cut'] ? mb_strcut($text, 0, 200 * 1024, 'UTF-8') : $text;
         }
         return $this->customerJson($out);
+    }
+
+    /** رابط البقاء للمعاينة (ينتهي بـ /): روابط الصفحة وتحويلاتها إليه */
+    private function stayUrl(): string
+    {
+        return url('/hotspot/page/stay') . '/';
+    }
+
+    /**
+     * المعاينة الكاملة: كل رابط أو تحويل في صفحة المعاينة يصل إلى هنا، والرد 204 يُلغي الانتقال فيبقى الإطار على الصفحة.
+     * بلا جلسة (الإطار المعزول بلا أصل لا يرسلها) وبلا أي أثر.
+     */
+    public function stay(Request $request, string $rest = ''): Response
+    {
+        return (new Response('', 204))->withHeader('Cache-Control', 'no-store');
     }
 
     /** قيم MikroTik التجريبية لصفحة من المجلد (صفحة الدخول بتحدّي CHAP، وصفحة الخطأ برسالة) */

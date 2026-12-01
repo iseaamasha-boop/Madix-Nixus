@@ -13,7 +13,7 @@ use Tests\T;
 $routes = static function (Env $env, string $file, array $ids): array {
     $src = (string) file_get_contents(BASE_PATH . '/app/' . $file);
     preg_match_all("/->get\\(\\s*(?:\\\$v \\. )?'([^']+)'/", $src, $m);
-    $skip = '#/(export|download|print|cron|logout|lang/|api/|hotspot/sdk|manifest|install|routers/setup|auth/ticket|jobs/\{|billing/(receipt|invoice)|support/\{|inbox/\{|cards/import/\{|telegram/(webhook|customer))|\.rsc|\{token|\{key|\{secret|/script|/status$|/data$|/live$|/poll$|/ports$|/count$|/recipients$|/statement$#';
+    $skip = '#/(export|download|print|cron|logout|lang/|api/|hotspot/sdk|hotspot/page/stay|manifest|install|routers/setup|auth/ticket|jobs/\{|billing/(receipt|invoice)|support/\{|inbox/\{|cards/import/\{|telegram/(webhook|customer))|\.rsc|\{token|\{key|\{secret|/script|/status$|/data$|/live$|/poll$|/ports$|/count$|/recipients$|/statement$#';
     $out = [];
     foreach (array_unique($m[1]) as $path) {
         if (preg_match($skip, $path)) {
