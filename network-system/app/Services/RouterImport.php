@@ -8,7 +8,7 @@ use App\MikroTik\Duration;
 use App\MikroTik\Gateway;
 
 /**
- * استيراد المستخدمين الموجودين على جهاز MikroTik إلى النظام (كروت هوتسبوت أو مشتركي PPP).
+ * استيراد المستخدمين الموجودين على جهاز MikroTik إلى النظام (كروت Hot Spot أو مشتركي PPP).
  */
 final class RouterImport
 {

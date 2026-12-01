@@ -97,7 +97,7 @@ final class Platform
         'cards'       => ['الكروت والطباعة', ['cards.', 'categories.', 'check.', 'print.']],
         'subscribers' => ['المشتركون', ['subscribers.', 'plans.']],
         'sales'       => ['المبيعات والموزعون', ['sales.', 'distributors.']],
-        'hotspot'     => ['ربط الهوتسبوت', ['hotspot.']],
+        'hotspot'     => ['ربط Hot Spot', ['hotspot.']],
         'map'         => ['خريطة الشبكة والمواقع', ['map.']],
         'inventory'   => ['المخزون', ['inventory.']],
         'sms'         => ['الرسائل النصية', ['sms.']],

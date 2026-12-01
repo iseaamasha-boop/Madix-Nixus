@@ -11,7 +11,7 @@ use App\MikroTik\Gateway;
 use App\MikroTik\MikroTikException;
 
 /**
- * ملفات ربط صفحة الهوتسبوت بالنظام، ونشرها على أجهزة MikroTik، وسكربت تجهيز جهاز MikroTik.
+ * ملفات ربط صفحة Hot Spot بالنظام، ونشرها على أجهزة MikroTik، وسكربت تجهيز جهاز MikroTik.
  */
 final class HotspotSdk
 {
@@ -39,7 +39,7 @@ final class HotspotSdk
 
     public static function configJs(array $router): string
     {
-        return "/* إعداد ربط الهوتسبوت — " . $router['name'] . " — " . date('Y-m-d H:i') . " */\n"
+        return "/* إعداد ربط Hot Spot — " . $router['name'] . " — " . date('Y-m-d H:i') . " */\n"
             . 'window.SN_CONFIG = ' . json_encode(self::config($router), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ";\n";
     }
 
@@ -63,7 +63,7 @@ final class HotspotSdk
     }
 
     /**
-     * المكتبة كما تُرسل لصفحات الهوتسبوت وأجهزة MikroTik: الشيفرة نفسها بلا أسطر التعليقات والمسافات البادئة
+     * المكتبة كما تُرسل لصفحات Hot Spot وأجهزة MikroTik: الشيفرة نفسها بلا أسطر التعليقات والمسافات البادئة
      * (مساحة الملفات على أجهزة MikroTik صغيرة). الملف في المستودع يبقى مقروءاً. تُحفظ نسخة لكل محتوى للملف.
      */
     public static function served(): string
@@ -164,7 +164,7 @@ final class HotspotSdk
     }
 
     /**
-     * نشر الملفين على مجلدات الهوتسبوت في جهاز MikroTik وضبط Walled Garden.
+     * نشر الملفين على مجلدات Hot Spot في جهاز MikroTik وضبط Walled Garden.
      * @return array{ok:bool, message:string}
      */
     public static function deploy(array $router): array
@@ -186,7 +186,7 @@ final class HotspotSdk
             self::ensureWalledGarden($gw);
             DB::update('routers', ['hotspot_dir' => $dirs[0]], 'id = ?', [$router['id']]);
             $gw->close();
-            Audit::log('hotspot.deploy', 'نشر ملفات ربط الهوتسبوت على ' . $router['name'], 'router', (int) $router['id'], ['dirs' => $dirs]);
+            Audit::log('hotspot.deploy', 'نشر ملفات ربط Hot Spot على ' . $router['name'], 'router', (int) $router['id'], ['dirs' => $dirs]);
             return ['ok' => true, 'message' => 'تم النشر في: ' . implode('، ', $dirs)];
         } catch (MikroTikException $e) {
             return ['ok' => false, 'message' => $e->friendly()];
@@ -251,7 +251,7 @@ final class HotspotSdk
             $lines[] = ':delay 15s';
             $lines[] = '/ip service set api-ssl certificate=sn-api';
         }
-        $lines[] = '# 3) السماح لصفحة الهوتسبوت بالوصول إلى النظام قبل الدخول';
+        $lines[] = '# 3) السماح لصفحة Hot Spot بالوصول إلى النظام قبل الدخول';
         $lines[] = '/ip hotspot walled-garden add dst-host=' . $host . ' action=allow comment="sn:panel"';
         $lines[] = '/ip hotspot walled-garden ip add dst-host=' . $host . ' action=accept comment="sn:panel"';
         return implode("\n", $lines) . "\n";

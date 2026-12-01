@@ -141,7 +141,7 @@ $s = static fn (string $k) => $stats[$k] ?? 0;
         </dl>
       </div>
     </form>
-    <form method="post" action="<?= e(url('/admin/tenants/' . $t['id'] . '/alias/delete')) ?>" id="alias-del" data-confirm="حذف الاسم السابق؟ ستتوقف الروابط القديمة عليه (صفحات الهوتسبوت المنشورة به مثلاً)." hidden><?= csrf_field() ?></form>
+    <form method="post" action="<?= e(url('/admin/tenants/' . $t['id'] . '/alias/delete')) ?>" id="alias-del" data-confirm="حذف الاسم السابق؟ ستتوقف الروابط القديمة عليه (صفحات Hot Spot المنشورة به مثلاً)." hidden><?= csrf_field() ?></form>
     <div class="panel">
       <div class="panel-head"><h3><?= icon('network') ?>شبكات المالك</h3><button type="button" class="btn btn-sm" data-modal-open="m-network"><?= icon('plus') ?>شبكة إضافية</button></div>
       <ul class="list">

@@ -9,7 +9,7 @@ use App\MikroTik\Gateway;
 use App\MikroTik\MikroTikException;
 
 /**
- * تطبيق الكروت والمشتركين على أجهزة MikroTik (مستخدمو الهوتسبوت وحسابات PPP).
+ * تطبيق الكروت والمشتركين على أجهزة MikroTik (مستخدمو Hot Spot وحسابات PPP).
  */
 final class Provisioner
 {
@@ -112,7 +112,7 @@ final class Provisioner
     // ---------------------------------------------------------------------
 
     /**
-     * تطبيق المشترك على جهازه: PPP secret أو مستخدم هوتسبوت.
+     * تطبيق المشترك على جهازه: PPP secret أو مستخدم Hot Spot.
      * المشترك المنتهي أو الموقوف يُطبَّق معطّلاً.
      */
     public static function provisionSubscriber(Gateway $gw, array $router, int $subscriberId): void

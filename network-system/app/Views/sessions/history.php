@@ -21,7 +21,7 @@ $reasons = ['logout' => 'خروج', 'reconnect' => 'إعادة اتصال', 'rou
       <label for="service">الخدمة</label>
       <select class="input" id="service" name="service">
         <option value="">الكل</option>
-        <option value="hotspot"<?= selected($req->str('service'), 'hotspot') ?>>هوتسبوت</option>
+        <option value="hotspot"<?= selected($req->str('service'), 'hotspot') ?>>Hot Spot</option>
         <option value="ppp"<?= selected($req->str('service'), 'ppp') ?>>PPP</option>
       </select>
     </div>
@@ -40,7 +40,7 @@ $reasons = ['logout' => 'خروج', 'reconnect' => 'إعادة اتصال', 'rou
             <?php elseif ($s['subscriber_id']): ?><a class="mono" href="<?= e(url('/subscribers/' . $s['subscriber_id'])) ?>"><?= e($s['username']) ?></a>
             <?php else: ?><span class="mono"><?= e($s['username']) ?></span><?php endif; ?>
           </td>
-          <td><?= $s['service'] === 'ppp' ? 'PPP' : 'هوتسبوت' ?></td>
+          <td><?= $s['service'] === 'ppp' ? 'PPP' : 'Hot Spot' ?></td>
           <td><?= e($s['hostname'] ?: '—') ?></td>
           <td><div class="mono text-sm"><?= e($s['mac'] ?? '—') ?></div><div class="mono text-sm text-muted"><?= e($s['ip'] ?? '') ?></div></td>
           <td><?= e($s['router_name'] ?? '—') ?></td>

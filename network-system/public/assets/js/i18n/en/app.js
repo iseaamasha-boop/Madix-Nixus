@@ -823,16 +823,15 @@
     });
   })();
 
-  // أسهم Sections: Previous and Next on طرفي شريط التبويبات حين لا يتسع الشريط لكل Sections.
-  // السهم ينقل to القسم المجاور (Link التبويب or التبويب داخل Page) فيظهر in Middle الشريط.
-  // الشريط الذي يتسع لأقسامه لا يتغير; والسهمان فوق طرفيه فلا تتحرك Page عند ظهورهما.
+  // أسهم Sections on طرفي شريط التبويبات حين لا يتسع لكل Sections: السهم يحرّك الشريط only (لا يفتح قسماً),
+  // ويظهر Every سهم حين تكون in جهته أقسام Hidden. الشريط الذي يتسع لأقسامه لا يتغير; والسهمان فوق طرفيه فلا تتحرك Page عند ظهورهما.
   (function () {
     var arrow = function (kind) {
       var b = doc.createElement('button');
       b.type = 'button';
       b.className = 'tabs-arrow is-' + kind;
       b.setAttribute('data-tabs-' + kind, '');
-      b.setAttribute('aria-label', kind === 'prev' ? 'Previous section' : 'Next section');
+      b.setAttribute('aria-label', kind === 'prev' ? 'Previous sections' : 'Next sections');
       b.title = b.getAttribute('aria-label');
       b.hidden = true;
       b.innerHTML = icon(kind === 'prev' ? 'chevron-right' : 'chevron-left');
@@ -841,11 +840,21 @@
     var tabsOf = function (g) {
       return $$('.tab', g).filter(function (t) { return !t.hidden && !t.disabled && t.offsetParent !== null; });
     };
+    // “Previous” in بداية الشريط (اليمين بالعربية) و“Next” in نهايته, بحسب Page orientation
+    var rtlOf = function (g) { return getComputedStyle(g).direction === 'rtl'; };
     var update = function (g) {
-      var bar = g.parentNode, list = tabsOf(g), i = list.indexOf($('.tab.is-active', g));
-      var over = g.scrollWidth > g.clientWidth + 1;
-      $('[data-tabs-prev]', bar).hidden = !over || i <= 0;
-      $('[data-tabs-next]', bar).hidden = !over || i < 0 || i >= list.length - 1;
+      var bar = g.parentNode, list = tabsOf(g), over = g.scrollWidth > g.clientWidth + 1;
+      var gr = g.getBoundingClientRect(), left = Infinity, right = -Infinity;
+      list.forEach(function (t) { var r = t.getBoundingClientRect(); if (r.left < left) { left = r.left; } if (r.right > right) { right = r.right; } });
+      var moreLeft = over && left < gr.left - 2, moreRight = over && right > gr.right + 2, rtl = rtlOf(g);
+      $('[data-tabs-prev]', bar).hidden = !(rtl ? moreRight : moreLeft);
+      $('[data-tabs-next]', bar).hidden = !(rtl ? moreLeft : moreRight);
+    };
+    // Move الشريط about جهة السهم بمقدار معظم عرضه الظاهر
+    var slide = function (g, kind) {
+      var step = Math.max(120, Math.round(g.clientWidth * 0.7));
+      var dx = (kind === 'next' ? 1 : -1) * (rtlOf(g) ? -1 : 1) * step;
+      if (typeof g.scrollBy === 'function') { g.scrollBy({ left: dx, behavior: 'smooth' }); } else { g.scrollLeft += dx; }
     };
     var init = function (g) {
       var bar = g.parentNode;
@@ -861,15 +870,13 @@
       g.setAttribute('data-arrows', '1');
       if (!$('[data-tabs-prev]', bar)) { bar.insertBefore(arrow('prev'), g); }
       if (!$('[data-tabs-next]', bar)) { bar.appendChild(arrow('next')); }
-      var go = function (d) {
-        var list = tabsOf(g), t = list[list.indexOf($('.tab.is-active', g)) + d];
-        if (!t) { return; }
-        t.click();
-        revealTab(t, true);
-        update(g);
-      };
-      $('[data-tabs-prev]', bar).addEventListener('click', function () { go(-1); });
-      $('[data-tabs-next]', bar).addEventListener('click', function () { go(1); });
+      $('[data-tabs-prev]', bar).addEventListener('click', function () { slide(g, 'prev'); });
+      $('[data-tabs-next]', bar).addEventListener('click', function () { slide(g, 'next'); });
+      var raf = 0;
+      g.addEventListener('scroll', function () {
+        if (raf) { return; }
+        raf = (window.requestAnimationFrame || setTimeout)(function () { raf = 0; update(g); });
+      }, { passive: true });
       g.addEventListener('click', function () { setTimeout(function () { update(g); }, 0); });
       update(g);
     };
@@ -878,6 +885,30 @@
     if (doc.fonts && doc.fonts.ready) { doc.fonts.ready.then(all); }
     var rt = null;
     window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(all, 150); }, { passive: true });
+  })();
+
+  // القوائم الطويلة on اللمس (.scroll-box): أول ستة عناصر مع Page وزر “Show all” يفتحها in مكانها,
+  // بدل صندوق تمرير داخل Page يحبس الإصبع (on الكمبيوتر تبقى بارتفاعها المحدود)
+  (function () {
+    if (!window.matchMedia || !window.matchMedia('(hover: none), (pointer: coarse)').matches) { return; }
+    $$('.scroll-box').forEach(function (box) {
+      var n = Array.prototype.filter.call(box.children, function (c) { return c.classList.contains('list-item'); }).length;
+      if (n <= 6) { return; }
+      var more = 'Show all' + ' (' + n + ')';
+      var b = doc.createElement('button');
+      b.type = 'button';
+      b.className = 'scroll-more';
+      b.innerHTML = '<span></span>' + icon('chevron-down');
+      b.firstChild.textContent = more;
+      b.setAttribute('aria-expanded', 'false');
+      b.addEventListener('click', function () {
+        var open = box.classList.toggle('is-open');
+        b.firstChild.textContent = open ? 'Show less' : more;
+        b.setAttribute('aria-expanded', open ? 'true' : 'false');
+        b.lastChild.style.transform = open ? 'rotate(180deg)' : '';
+      });
+      box.parentNode.insertBefore(b, box.nextSibling);
+    });
   })();
 
   // التبويبات داخل Page
@@ -1158,7 +1189,7 @@
     }
     el._countRaf = requestAnimationFrame(step);
   }
-  // Numbers البطاقات التي تحت Screen عند الفتح تعدّ from الصفر أول times Shown
+  // Numbers Cards التي تحت Screen عند الفتح تعدّ from الصفر أول times Shown
   (function () {
     if (reduceMotion || !('IntersectionObserver' in window)) { return; }
     var list = $$('.stat-value').filter(function (el) { return /^[0-9,]+$/.test(el.textContent.trim()) && el.getBoundingClientRect().top > window.innerHeight; });
@@ -1451,7 +1482,7 @@
       if (i) { el.style.animationDelay = 'calc(' + i + ' * var(--motion-stagger, 20ms))'; }
       el.classList.add('mx');
     });
-    // البند 83: البطاقات التي تحت Screen تنتظر in بداية حركتها (Stopped, لا Hide and no إزاحة in التخطيط)
+    // البند 83: Cards التي تحت Screen تنتظر in بداية حركتها (Stopped, لا Hide and no إزاحة in التخطيط)
     // and Shown متتالية حين تصل إليها: Every Payment تبدأ from الصفر بتأخير 20ms لكل بطاقة (5 كحد أعلى)
     if (!('IntersectionObserver' in window)) { return; }
     var fold = window.innerHeight, waiting = [];
@@ -1654,7 +1685,7 @@
   });
   $$('[data-dash-form]').forEach(function (f) { dashScript(f.getAttribute('data-dash-form'), function () { window.SNDash.form(f); }); });
 
-  // البطاقات الزجاجية (البند 46): إضاءة تتبع الفأرة فوق بطاقة Number; تتحرك بـ transform times لكل Border, للفأرة only and no مع تقليل Movement
+  // Cards الزجاجية (البند 46): إضاءة تتبع الفأرة فوق بطاقة Number; تتحرك بـ transform times لكل Border, للفأرة only and no مع تقليل Movement
   (function () {
     if (!(root.getAttribute('data-glass') === '1' || root.getAttribute('data-skin') === 'glass') || reduceMotion) { return; }
     var cur = null, raf = 0, px = 0, py = 0, touchTimer = 0;

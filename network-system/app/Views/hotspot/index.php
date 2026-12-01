@@ -3,7 +3,7 @@
 use App\Services\CardRules;
 use App\Services\HotspotSdk;
 
-$v->title = 'ربط الهوتسبوت';
+$v->title = 'ربط Hot Spot';
 if (can('hotspot.log')) {
     $v->actions = '<a class="btn" href="' . e(url('/hotspot/log')) . '">' . icon('list') . 'سجل الدخول</a>';
 }
@@ -173,7 +173,7 @@ $statusSnippet = str_replace('__SDK__', $sdkName, $statusSnippet);
           <dt>عند تعذّر الوصول</dt><dd><?= \App\Core\Settings::bool('hotspot.fallback') ? 'دخول مباشر عبر جهاز MikroTik' : 'رفض الدخول' ?></dd>
           <dt>مستخدمو MikroTik المحليون</dt><dd><?= \App\Core\Settings::bool('hotspot.local_users') ? 'يدخلون مباشرة عبر الجهاز' : 'مرفوضون' ?></dd>
         </dl>
-        <?php if (can('settings.manage')): ?><a class="btn btn-block mt-2" href="<?= e(url('/settings#hotspot')) ?>"><?= icon('settings') ?>إعدادات الهوتسبوت</a><?php endif; ?>
+        <?php if (can('settings.manage')): ?><a class="btn btn-block mt-2" href="<?= e(url('/settings#hotspot')) ?>"><?= icon('settings') ?>إعدادات Hot Spot</a><?php endif; ?>
       </div>
     </div>
     <div class="panel">

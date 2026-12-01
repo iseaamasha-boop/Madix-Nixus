@@ -8,7 +8,7 @@ foreach ($leases as $l) {
 }
 ?>
 <div class="panel-body tight">
-  <div class="panel-head" style="border-top:0"><h3><?= icon('smartphone') ?>أجهزة الهوتسبوت <span class="sub">(<?= num(count($rows)) ?>)</span></h3></div>
+  <div class="panel-head" style="border-top:0"><h3><?= icon('smartphone') ?>أجهزة Hot Spot <span class="sub">(<?= num(count($rows)) ?>)</span></h3></div>
   <div class="table-wrap">
     <table class="table table-compact">
       <thead><tr><th>اسم الجهاز</th><th>MAC</th><th>IP</th><th>الحالة</th><th>مدة الاتصال</th><th>الخمول</th><th class="num">تنزيل</th><th class="num">رفع</th><th class="w-actions"></th></tr></thead>

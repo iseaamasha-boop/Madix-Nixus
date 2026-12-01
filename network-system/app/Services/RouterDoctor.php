@@ -48,7 +48,7 @@ final class RouterDoctor
                 'التخزين_المستخدم' => $res['hdd_total'] ? (int) round(100 - $res['hdd_free'] / $res['hdd_total'] * 100) . '%' : null,
                 'الحرارة' => $health['temperature'],
                 'الجهد' => $health['voltage'],
-                'متصلون_هوتسبوت' => count($gw->hotspotActive()),
+                'متصلون_Hot_Spot' => count($gw->hotspotActive()),
                 'متصلون_PPP' => count($gw->pppActive()),
             ], static fn ($v) => $v !== null);
             $facts['الواجهات'] = array_map(static fn ($i) => array_filter([

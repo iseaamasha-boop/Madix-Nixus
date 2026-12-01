@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * صفحة الهوتسبوت على أجهزة MikroTik في متصفح حقيقي (جهاز MikroTik وهمي يقدّم الصفحات ويستقبل الدخول):
+ * صفحة Hot Spot على أجهزة MikroTik في متصفح حقيقي (جهاز MikroTik وهمي يقدّم الصفحات ويستقبل الدخول):
  *   node tests/browser/hotspot-page.js http://127.0.0.1:8090 [--only=sdk,ready,custom,folder] [--theme=light|dark|black]
  * بيانات الدخول: MNX_TENANT (اسم الحساب)، MNX_USER/MNX_PASS (مالك الشبكة)، MNX_DB (قاعدة الشبكة لقراءة كرت تجريبي)
  *
@@ -131,7 +131,7 @@ window.SN_MT={linkLogin:'$(link-login-only)',linkOrig:snD('$(link-orig-esc)'),ch
 <script src="SDKNAME"></script>
 <script>if(window.SNHotspot&&SNHotspot.auto){SNHotspot.auto();}</script>`;
 
-// صفحة قديمة ربطها صاحبها يدوياً بالكود المنسوخ من «ربط الهوتسبوت» (يجب أن تبقى تعمل كما هي)
+// صفحة قديمة ربطها صاحبها يدوياً بالكود المنسوخ من «ربط Hot Spot» (يجب أن تبقى تعمل كما هي)
 const LEGACY = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body>
 <form id="form"><input id="code"><input id="password" type="password"><button id="go">دخول</button></form><div id="message"></div>
 <script>
@@ -353,8 +353,8 @@ async function readySuite(browser) {
   await frame().locator('#sn-nav a[data-v="home"]').click({ timeout: 3000 }).catch(() => {});
   ok(await frame().locator('#sn-code').isVisible().catch(() => false), 'home tab: the login form again');
   await p.click('[data-hp-pages] [data-page="status"]');
-  await p.waitForFunction(() => /متصل/.test((document.querySelector('[data-hp-frame]') || {}).getAttribute('srcdoc') || ''), null, { timeout: 8000 }).catch(() => {});
-  ok(/متصل/.test(await p.$eval('[data-hp-frame]', (f) => f.getAttribute('srcdoc'))), 'status page preview');
+  await p.waitForFunction(() => /تفاصيل اتصالك/.test((document.querySelector('[data-hp-frame]') || {}).getAttribute('srcdoc') || ''), null, { timeout: 8000 }).catch(() => {});
+  ok(/تفاصيل اتصالك/.test(await p.$eval('[data-hp-frame]', (f) => f.getAttribute('srcdoc'))), 'status page preview');
   // صفحة بعد الدخول (فيها تحويل تلقائي بعد 5 ثوانٍ على الجهاز): تبقى في الإطار
   const away = [];
   const onNav = (f) => { if (f !== p.mainFrame() && !/^about:(srcdoc|blank)/.test(f.url())) { away.push(f.url()); } };

@@ -160,7 +160,7 @@ final class TelegramBot
         if ($by) {
             $lines[] = '';
             foreach ($by as $r) {
-                $lines[] = '- ' . Telegram::esc($r['name']) . ': ' . num((int) $r['hs']) . ' هوتسبوت، ' . num((int) $r['ppp']) . ' PPP';
+                $lines[] = '- ' . Telegram::esc($r['name']) . ': ' . num((int) $r['hs']) . ' Hot Spot، ' . num((int) $r['ppp']) . ' PPP';
             }
         }
         return implode("\n", $lines);

@@ -175,7 +175,7 @@ final class CategoryController extends Controller
         return $this->ok('تم حفظ الباقة.', '/categories');
     }
 
-    /** ترتيب باقات الكروت بالسحب والإفلات (يظهر بالترتيب نفسه في صفحة الهوتسبوت) */
+    /** ترتيب باقات الكروت بالسحب والإفلات (يظهر بالترتيب نفسه في صفحة Hot Spot) */
     public function order(Request $request): Response
     {
         return $this->saveOrder($request, 'categories', 'category.order', 'إعادة ترتيب باقات الكروت', 'is_custom = 0');

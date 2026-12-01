@@ -51,12 +51,12 @@ $nav = [
         ['الموزعون', '/distributors', 'store', 'distributors.view'],
         ['المصاريف والأرباح', '/expenses', 'receipt', 'expenses.view'],
     ]],
-    ['الهوتسبوت', [
-        ['ربط الهوتسبوت', '/hotspot', 'wifi', 'hotspot.manage'],
+    ['Hot Spot', [
+        ['ربط Hot Spot', '/hotspot', 'wifi', 'hotspot.manage'],
         ['صفحة الدخول', '/hotspot/page', 'layout-template', 'hotspot.manage'],
         ['سجل الدخول', '/hotspot/log', 'list-checks', 'hotspot.log'],
         ['إعلانات الصفحة', '/hotspot/ads', 'megaphone', 'hotspot.ads'],
-        ['إعدادات الهوتسبوت', '/hotspot/settings', 'settings', 'settings.manage'],
+        ['إعدادات Hot Spot', '/hotspot/settings', 'settings', 'settings.manage'],
     ]],
     ['الرسائل النصية', [
         ['إرسال رسالة', '/sms', 'send', 'sms.send'],

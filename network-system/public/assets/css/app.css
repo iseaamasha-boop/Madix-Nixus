@@ -1439,7 +1439,8 @@ html[dir="ltr"] .madix-action-text small[dir="ltr"] { text-align: left; }
    السلاسة: انتقالات ناعمة واستجابة لمس لطيفة
    ========================================================================== */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-body { overscroll-behavior-y: none; }
+/* نهاية التمرير ناعمة (مطّ الجوال الطبيعي) بلا تحديث الصفحة بالسحب للأسفل عن غير قصد */
+body { overscroll-behavior-y: contain; }
 /* القفز إلى جزء من الصفحة (#رابط) ينزلق بنعومة بدل الانتقال المفاجئ، والعنوان لا يختبئ تحت الشريط العلوي */
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 :target { scroll-margin-top: calc(var(--topbar-h) + 14px); }
@@ -1522,6 +1523,24 @@ dialog.modal::backdrop { animation: fade-in var(--dur-4) ease; }
 /* طلب صاحب المشروع (2026-11-30): تمرير القائمة الجانبية يبقى فيها حين يكون فيها ما يُمرَّر (لا تقفز الصفحة عند نهايتها)،
    وتبقى القائمة القصيرة تمرّر الصفحة كما كانت (is-scrollable يضعه app.js) */
 .sidebar-nav.is-scrollable { overscroll-behavior: contain; }
+/* طلب صاحب المشروع (2026-12-02): تمرير ناعم بلا صناديق تحبس الإصبع.
+   على اللمس لا صناديق تمرير متداخلة داخل الصفحة (الإصبع عليها يحرّكها بدل الصفحة): الجداول والسجلات والقوائم
+   ذات الارتفاع المحدود تمتد مع الصفحة، والقوائم الطويلة (.scroll-box) تعرض أول ستة عناصر وزر «عرض الكل» (app.js).
+   على الكمبيوتر تبقى بارتفاعها (عجلة الفأرة تكمل تمرير الصفحة بعد نهايتها).
+   والسحب الأفقي في شريط الأقسام والجداول لا يتعدّاها إلى الصفحة (ولا إلى إيماءة الرجوع). */
+.tabs, .table-wrap { overscroll-behavior-x: contain; }
+.scroll-box { max-height: 330px; overflow: auto; }
+.scroll-more { display: none; }
+@media (hover: none), (pointer: coarse) {
+  .table-wrap[style*="max-height"], .code-block, .list[style*="max-height"] { max-height: none !important; overflow-y: visible !important; }
+  .list[style*="overflow"] { overflow: visible !important; }
+  .scroll-box { max-height: none; overflow: visible; }
+  .scroll-box:not(.is-open) > .list-item:nth-child(n+7) { display: none; }
+  .scroll-more {
+    display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 46px; padding: 10px 12px;
+    border: 0; border-top: 1px solid var(--border); background: none; color: var(--primary); font: inherit; font-weight: 600; cursor: pointer;
+  }
+}
 /* مكان شريط التمرير محجوز دائماً: لا تنزاح الصفحة يميناً ويساراً بين صفحة قصيرة وطويلة */
 @media (hover: hover) and (pointer: fine) { html { scrollbar-gutter: stable; } }
 .table-wrap { overscroll-behavior-x: contain; overscroll-behavior-y: auto; }
@@ -2994,7 +3013,7 @@ mark.nav-hit { padding: 0 1px; border-radius: 3px; color: inherit; background: c
 .onboard-card .onboard-steps span { display: inline-flex; align-items: center; gap: 5px; }
 @media (max-width: 560px) { .onboard-card .btn { width: 100%; justify-content: center; } }
 
-/* ---------------- إعلانات صفحة الهوتسبوت ---------------- */
+/* ---------------- إعلانات صفحة Hot Spot ---------------- */
 .ad-list { list-style: none; margin: 0; padding: 0; }
 .ad-item { display: flex; align-items: center; gap: var(--space-3h); padding: 14px 18px; }
 .ad-item + .ad-item { border-top: 1px solid var(--border); }
@@ -3401,14 +3420,14 @@ body:has(.app-footer) .toasts { bottom: calc(20px + var(--footbar-h) + env(safe-
 .live-tab-row { height: 38px; margin-bottom: 10px; }
 .live-tab-row:nth-child(odd) { width: 92%; }
 
-/* شارات الحالة الصغيرة (صفحة الدخول على أجهزة MikroTik وتبويب الهوتسبوت) */
+/* شارات الحالة الصغيرة (صفحة الدخول على أجهزة MikroTik وتبويب Hot Spot) */
 .hp-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
 .hp-chip .icon { width: 15px; height: 15px; }
 .hp-chip.is-ok { background: color-mix(in srgb, var(--success) 13%, transparent); color: var(--success); }
 .hp-chip.is-no { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
 .hp-chip.is-warn { background: color-mix(in srgb, var(--warning) 16%, transparent); color: color-mix(in srgb, var(--warning) 70%, var(--text)); }
 
-/* تبويب «الهوتسبوت» في صفحة جهاز MikroTik */
+/* تبويب «Hot Spot» في صفحة جهاز MikroTik */
 .router-hs-stats { margin-bottom: 18px; }
 .router-hs-dir { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .router-hs-mode { font-size: 16px; }

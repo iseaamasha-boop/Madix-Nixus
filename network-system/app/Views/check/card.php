@@ -151,7 +151,7 @@ $action = url('/check/card/' . $card['id']);
       </div>
       <div class="panel">
         <div class="panel-head"><h3><?= icon('list-checks') ?>سجل الدخول</h3></div>
-        <ul class="list" style="max-height:320px;overflow:auto">
+        <ul class="list scroll-box">
           <?php foreach ($log as $l): ?>
             <li class="list-item">
               <span class="list-icon <?= $l['result'] === 'reject' ? 'is-danger' : ($l['result'] === 'accept' ? 'is-success' : 'is-info') ?>"><?= icon($l['event'] === 'logout' ? 'log-out' : ($l['result'] === 'reject' ? 'circle-x' : 'log-in')) ?></span>

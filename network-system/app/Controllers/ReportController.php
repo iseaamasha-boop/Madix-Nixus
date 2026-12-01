@@ -593,7 +593,7 @@ final class ReportController extends Controller
              FROM sessions x WHERE x.started_at BETWEEN ? AND ?$scope GROUP BY x.username ORDER BY bytes DESC LIMIT 30",
             array_merge([$f, $t], $sp)
         ));
-        $services = array_map(static fn ($r) => [$r['service'] === 'ppp' ? 'PPPoE' : 'هوتسبوت', (int) $r['n'], (int) $r['users'], (int) $r['bytes'], (int) $r['up']],
+        $services = array_map(static fn ($r) => [$r['service'] === 'ppp' ? 'PPPoE' : 'Hot Spot', (int) $r['n'], (int) $r['users'], (int) $r['bytes'], (int) $r['up']],
             DB::rows("SELECT x.service, COUNT(*) AS n, COUNT(DISTINCT x.username) AS users, SUM(x.bytes_in + x.bytes_out) AS bytes, SUM(x.uptime) AS up
                       FROM sessions x WHERE x.started_at BETWEEN ? AND ?$scope GROUP BY x.service", array_merge([$f, $t], $sp)));
         $hours = DB::pairs("SELECT HOUR(x.started_at) AS h, COUNT(*) FROM sessions x WHERE x.started_at BETWEEN ? AND ?$scope GROUP BY h", array_merge([$f, $t], $sp));
@@ -658,7 +658,7 @@ final class ReportController extends Controller
             $planCols[] = ['قيمة التجديدات', 'money'];
         }
         $planRows = array_map(static function ($r) use ($financial) {
-            $row = [$r['name'], $r['service'] === 'ppp' ? 'PPPoE' : 'هوتسبوت', (int) $r['total'], (int) $r['active'], (int) $r['expired'], (int) $r['suspended'], (int) $r['renewals']];
+            $row = [$r['name'], $r['service'] === 'ppp' ? 'PPPoE' : 'Hot Spot', (int) $r['total'], (int) $r['active'], (int) $r['expired'], (int) $r['suspended'], (int) $r['renewals']];
             if ($financial) {
                 $row[] = (float) $r['revenue'];
             }

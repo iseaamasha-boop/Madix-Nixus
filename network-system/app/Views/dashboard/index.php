@@ -43,7 +43,7 @@ $v->actions = '<button type="button" class="btn" data-dash-edit="' . e(asset('js
   <a class="stat<?= $sz('stats', 'online') ?>" data-dash="online" href="<?= e(url('/sessions')) ?>">
     <div class="stat-icon is-success"><?= icon('activity') ?></div>
     <div class="stat-body"><div class="stat-label">المتصلون الآن</div><div class="stat-value" data-k="online"><?= num($kpi['online']) ?></div>
-      <div class="stat-meta">هوتسبوت <span data-k="online_hs"><?= num($kpi['online_hs']) ?></span> · PPP <span data-k="online_ppp"><?= num($kpi['online_ppp']) ?></span></div></div>
+      <div class="stat-meta">Hot Spot <span data-k="online_hs"><?= num($kpi['online_hs']) ?></span> · PPP <span data-k="online_ppp"><?= num($kpi['online_ppp']) ?></span></div></div>
   </a>
 <?php $S['online'] = ob_get_clean(); ?>
 <?php ob_start(); ?>
@@ -117,7 +117,7 @@ $v->actions = '<button type="button" class="btn" data-dash-edit="' . e(asset('js
 <?php ob_start(); ?>
   <div class="panel<?= $sz('panels', 'mikrotik') ?>" data-dash="mikrotik">
     <div class="panel-head"><h3><?= icon('router') ?>حالة أجهزة MikroTik</h3><a class="btn btn-ghost btn-sm" href="<?= e(url('/routers')) ?>">الكل</a></div>
-    <ul class="list" style="max-height:330px;overflow:auto">
+    <ul class="list scroll-box">
       <?php foreach ($routers as $r): ?>
         <li class="list-item" data-router="<?= (int) $r['id'] ?>">
           <span class="status-dot is-<?= e($r['status']) ?>"></span>
@@ -141,7 +141,7 @@ $v->actions = '<button type="button" class="btn" data-dash-edit="' . e(asset('js
 <?php ob_start(); ?>
   <div class="panel<?= $sz('panels', 'stock') ?>" data-dash="stock">
     <div class="panel-head"><h3><?= icon('layers') ?>مخزون الباقات</h3><a class="btn btn-ghost btn-sm" href="<?= e(url('/categories')) ?>">الباقات</a></div>
-    <ul class="list" style="max-height:330px;overflow:auto">
+    <ul class="list scroll-box">
       <?php foreach ($stock as $c):
           $low = $c['low_stock'] !== null && (int) $c['available'] <= (int) $c['low_stock']; ?>
         <li class="list-item">

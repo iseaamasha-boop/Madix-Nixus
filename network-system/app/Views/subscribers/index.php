@@ -5,7 +5,7 @@ use App\Services\SubscriberRules;
 use App\Support\Sort;
 
 $v->title = 'المشتركون';
-$v->subtitle = 'اشتراكات PPPoE والهوتسبوت الشهرية';
+$v->subtitle = 'اشتراكات PPPoE و Hot Spot الشهرية';
 $actions = '';
 if (can('subscribers.view')) {
     $actions .= '<div class="dropdown"><button type="button" class="btn" data-dropdown>' . icon('download') . 'تصدير</button><div class="dropdown-menu">'
@@ -39,7 +39,7 @@ $showPass = can('subscribers.passwords');
       <label for="service">الخدمة</label>
       <select class="input" id="service" name="service"><option value="">الكل</option>
         <option value="ppp"<?= selected($filters['service'], 'ppp') ?>>PPPoE</option>
-        <option value="hotspot"<?= selected($filters['service'], 'hotspot') ?>>هوتسبوت</option>
+        <option value="hotspot"<?= selected($filters['service'], 'hotspot') ?>>Hot Spot</option>
       </select>
     </div>
     <?php if ($areas): ?>
@@ -89,7 +89,7 @@ $showPass = can('subscribers.passwords');
           </td>
           <td class="nowrap">
             <?= e($s['plan_name']) ?>
-            <div class="cell-sub"><?= $s['service'] === 'ppp' ? 'PPPoE' : 'هوتسبوت' ?> · <?= e(money($s['plan_price'])) ?></div>
+            <div class="cell-sub"><?= $s['service'] === 'ppp' ? 'PPPoE' : 'Hot Spot' ?> · <?= e(money($s['plan_price'])) ?></div>
           </td>
           <td><?= SubscriberRules::badge($s) ?></td>
           <td class="nowrap">

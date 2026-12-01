@@ -29,7 +29,7 @@ final class RouterController extends Controller
 {
     public const TABS = [
         'overview'   => ['نظرة عامة', 'gauge'],
-        'hotspot'    => ['الهوتسبوت', 'wifi'],
+        'hotspot'    => ['Hot Spot', 'wifi'],
         'active'     => ['المتصلون', 'activity'],
         'hosts'      => ['الأجهزة', 'smartphone'],
         'users'      => ['المستخدمون المحليون', 'users'],
@@ -708,7 +708,7 @@ final class RouterController extends Controller
             if (!can('cards.import')) {
                 throw new HttpException(403);
             }
-            $job = JobRunner::create('import_router_users', 'استيراد مستخدمي هوتسبوت من ' . $router['name'], [
+            $job = JobRunner::create('import_router_users', 'استيراد مستخدمي Hot Spot من ' . $router['name'], [
                 'router_id' => $id, 'map' => $map, 'retag' => $request->bool('retag'),
             ], 0, Auth::id());
         }

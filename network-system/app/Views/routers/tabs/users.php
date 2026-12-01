@@ -86,7 +86,7 @@ $shown = array_slice($list, 0, 500);
 <dialog class="modal" id="add-user">
   <form method="post" action="<?= e(url('/routers/' . $rid . '/action')) ?>">
     <?= csrf_field() ?><input type="hidden" name="tab" value="users"><input type="hidden" name="op" value="user_add">
-    <div class="modal-head"><h3><?= icon('user-plus') ?>مستخدم هوتسبوت محلي</h3><button type="button" class="btn btn-ghost btn-icon btn-sm" data-modal-close><?= icon('x') ?></button></div>
+    <div class="modal-head"><h3><?= icon('user-plus') ?>مستخدم Hot Spot محلي</h3><button type="button" class="btn btn-ghost btn-icon btn-sm" data-modal-close><?= icon('x') ?></button></div>
     <div class="modal-body">
       <div class="form-grid">
         <div class="field col-6"><label>اسم المستخدم <span class="req">*</span></label><input class="input input-ltr" name="name" required></div>

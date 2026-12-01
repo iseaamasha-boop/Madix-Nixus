@@ -62,7 +62,7 @@ final class HotspotController extends Controller
         if ($panel === '' || !preg_match('#^https?://#', $panel)) {
             return $this->backWithErrors($request, ['panel' => 'اضبط الرابط العام للنظام في الإعدادات أولاً.'], '/hotspot');
         }
-        $job = JobRunner::create('deploy_sdk', 'نشر ملفات ربط الهوتسبوت على ' . count($targets) . ' جهاز MikroTik', ['router_ids' => $targets], count($targets), Auth::id());
+        $job = JobRunner::create('deploy_sdk', 'نشر ملفات ربط Hot Spot على ' . count($targets) . ' جهاز MikroTik', ['router_ids' => $targets], count($targets), Auth::id());
         return redirect('/jobs/' . $job);
     }
 
@@ -93,7 +93,7 @@ final class HotspotController extends Controller
         return Response::download($content, 'hotspot-' . $slug . '.zip', 'application/zip');
     }
 
-    /** سجل محاولات الدخول من صفحة الهوتسبوت وأجهزة MikroTik */
+    /** سجل محاولات الدخول من صفحة Hot Spot وأجهزة MikroTik */
     public function log(Request $request): Response
     {
         $f = [];

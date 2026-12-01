@@ -14,7 +14,7 @@ $v->script('vendor/chart.umd.min.js');
 ?>
 <div class="panel-body">
   <div class="stats" style="margin-bottom:18px">
-    <div class="stat"><div class="stat-icon is-success"><?= icon('activity') ?></div><div class="stat-body"><div class="stat-label">المتصلون الآن</div><div class="stat-value" data-live="active"><?= num((int) $router['active_hotspot'] + (int) $router['active_ppp']) ?></div><div class="stat-meta">هوتسبوت <?= num($router['active_hotspot']) ?> · PPP <?= num($router['active_ppp']) ?></div></div></div>
+    <div class="stat"><div class="stat-icon is-success"><?= icon('activity') ?></div><div class="stat-body"><div class="stat-label">المتصلون الآن</div><div class="stat-value" data-live="active"><?= num((int) $router['active_hotspot'] + (int) $router['active_ppp']) ?></div><div class="stat-meta">Hot Spot <?= num($router['active_hotspot']) ?> · PPP <?= num($router['active_ppp']) ?></div></div></div>
     <div class="stat"><div class="stat-icon"><?= icon('cpu') ?></div><div class="stat-body"><div class="stat-label">المعالج</div><div class="stat-value"><span data-live="cpu"><?= $router['cpu_load'] !== null ? (int) $router['cpu_load'] : '—' ?></span>%</div><div class="stat-meta"><?= e($router['cpu_count'] ? $router['cpu_count'] . ' أنوية' : '') ?></div></div></div>
     <div class="stat"><div class="stat-icon is-violet"><?= icon('memory-stick') ?></div><div class="stat-body"><div class="stat-label">الذاكرة المستخدمة</div><div class="stat-value"><span data-live="memory"><?= $memUsed ?? '—' ?></span>%</div><div class="stat-meta"><?= $router['memory_total'] ? e(fmt_bytes($router['memory_total'])) : '' ?></div></div></div>
     <div class="stat"><div class="stat-icon is-info"><?= icon('clock') ?></div><div class="stat-body"><div class="stat-label">مدة التشغيل</div><div class="stat-value" style="font-size:17px" data-live="uptime"><?= $router['uptime_seconds'] ? e(fmt_duration($router['uptime_seconds'])) : '—' ?></div></div></div>
@@ -63,7 +63,7 @@ $v->script('vendor/chart.umd.min.js');
             <dt>الحرارة</dt><dd><?= $router['temperature'] !== null ? e($router['temperature']) . ' °C' : '—' ?></dd>
             <dt>الجهد</dt><dd><?= $router['voltage'] !== null ? e($router['voltage']) . ' V' : '—' ?></dd>
             <dt>التخزين</dt><dd><?= $hddUsed !== null ? $hddUsed . '% من ' . e(fmt_bytes($router['hdd_total'])) : '—' ?></dd>
-            <dt>مجلد الهوتسبوت</dt><dd><span class="mono"><?= e($router['hotspot_dir'] ?: '—') ?></span></dd>
+            <dt>مجلد Hot Spot</dt><dd><span class="mono"><?= e($router['hotspot_dir'] ?: '—') ?></span></dd>
           </dl>
         </div>
       </div>
@@ -80,10 +80,9 @@ $v->script('vendor/chart.umd.min.js');
             <?php if ($router['site_id'] || $router['lat'] !== null): ?><dt>الموقع</dt><dd><?= $v->partial('location-link', ['kind' => 'router', 'id' => $router['id'], 'siteId' => $router['site_id'], 'siteName' => $router['site_name'], 'lat' => $router['lat'], 'lng' => $router['lng']]) ?></dd><?php endif; ?>
           </dl>
           <?php if ($stats['cards_missing'] > 0 && can('cards.manage')): ?>
-          <form method="post" action="<?= e(url('/routers/' . $router['id'] . '/push-cards')) ?>" class="mt-3" data-confirm="رفع <?= e(num($stats['cards_missing'])) ?> كرت إلى <?= e($router['name']) ?>؟ تظهر على الجهاز وتعمل حتى لو انقطع اتصاله بالنظام." data-confirm-type="primary">
+          <form method="post" action="<?= e(url('/routers/' . $router['id'] . '/push-cards')) ?>" class="mt-3" data-confirm="رفع <?= e(num($stats['cards_missing'])) ?> كرت إلى <?= e($router['name']) ?>؟" data-confirm-type="primary">
             <?= csrf_field() ?>
             <button class="btn btn-primary btn-sm" data-push-cards><?= icon('cloud-upload') ?>رفع الكروت إلى الجهاز (<?= num($stats['cards_missing']) ?>)</button>
-            <p class="hint mt-1">الكروت غير الموقوفة ولا المنتهية التي تعمل باقتها ودفعتها على هذا الجهاز. بدون الرفع يُضاف الكرت تلقائياً عند أول دخول له من صفحة الهوتسبوت.</p>
           </form>
           <?php endif; ?>
         </div>

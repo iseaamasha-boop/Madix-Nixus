@@ -9,7 +9,7 @@ $req = Request::current();
 ?>
 <div class="stats">
   <div class="stat"><div class="stat-icon is-success"><?= icon('activity') ?></div><div class="stat-body"><div class="stat-label">الجلسات النشطة</div><div class="stat-value"><?= num($summary['n'] ?? 0) ?></div></div></div>
-  <div class="stat"><div class="stat-icon"><?= icon('wifi') ?></div><div class="stat-body"><div class="stat-label">هوتسبوت</div><div class="stat-value"><?= num($summary['hs'] ?? 0) ?></div></div></div>
+  <div class="stat"><div class="stat-icon"><?= icon('wifi') ?></div><div class="stat-body"><div class="stat-label">Hot Spot</div><div class="stat-value"><?= num($summary['hs'] ?? 0) ?></div></div></div>
   <div class="stat"><div class="stat-icon is-violet"><?= icon('cable') ?></div><div class="stat-body"><div class="stat-label">PPP</div><div class="stat-value"><?= num($summary['ppp'] ?? 0) ?></div></div></div>
   <div class="stat"><div class="stat-icon is-info"><?= icon('arrow-up-down') ?></div><div class="stat-body"><div class="stat-label">بيانات الجلسات الحالية</div><div class="stat-value"><?= e(fmt_bytes($summary['bytes'] ?? 0)) ?></div></div></div>
 </div>
@@ -27,7 +27,7 @@ $req = Request::current();
       <label for="service">الخدمة</label>
       <select class="input" id="service" name="service" data-autosubmit>
         <option value="">الكل</option>
-        <option value="hotspot"<?= selected($req->str('service'), 'hotspot') ?>>هوتسبوت</option>
+        <option value="hotspot"<?= selected($req->str('service'), 'hotspot') ?>>Hot Spot</option>
         <option value="ppp"<?= selected($req->str('service'), 'ppp') ?>>PPP</option>
       </select>
     </div>
@@ -45,7 +45,7 @@ $req = Request::current();
             <?php else: ?><span class="mono"><?= e($s['username']) ?></span><?php endif; ?>
             <?php if ($s['category_name']): ?><div class="cell-sub"><?= e($s['category_name']) ?></div><?php endif; ?>
           </td>
-          <td><?= $s['service'] === 'ppp' ? '<span class="badge badge-violet">PPP</span>' : '<span class="badge badge-primary">هوتسبوت</span>' ?></td>
+          <td><?= $s['service'] === 'ppp' ? '<span class="badge badge-violet">PPP</span>' : '<span class="badge badge-primary">Hot Spot</span>' ?></td>
           <td><?= e($s['hostname'] ?: '—') ?></td>
           <td><div class="mono text-sm"><?= e($s['mac'] ?? '—') ?></div><div class="mono text-sm text-muted"><?= e($s['ip'] ?? '') ?></div></td>
           <td><?= e($s['router_name'] ?? '—') ?></td>

@@ -1,6 +1,6 @@
 <?php
 /**
- * صفحة الهوتسبوت على أجهزة MikroTik: «صفحة جاهزة» و«صفحتي»، والنشر والاسترجاع على كل الأجهزة.
+ * صفحة Hot Spot على أجهزة MikroTik: «صفحة جاهزة» و«صفحتي»، والنشر والاسترجاع على كل الأجهزة.
  * @var App\Core\View $v @var array $routers @var array $settings @var ?array $ready @var ?array $custom @var array $sizes
  * @var array $customSettings @var ?array $detect @var array $selectors @var string $tab @var string $panel @var string $sdkName @var string $previewHtml
  * @var array $bundle @var array $missing @var array $linkedPages @var array $report @var array $uploadLimits @var array $cats
@@ -173,7 +173,7 @@ $accept = '.zip,' . implode(',', array_map(static fn (string $x): string => '.' 
               <input class="input input-sm" name="cards[<?= e($cid) ?>][desc]" maxlength="160" value="<?= e($cs['desc']) ?>" placeholder="الوصف" aria-label="الوصف">
             </div>
             <?php endforeach; ?>
-            <?php if (!$cats): ?><p class="text-muted">لا توجد بطاقات تظهر في الهوتسبوت.</p><?php endif; ?>
+            <?php if (!$cats): ?><p class="text-muted">لا توجد بطاقات تظهر في Hot Spot.</p><?php endif; ?>
             <?= error_html('cards') ?>
           </div>
         </div>
@@ -324,7 +324,7 @@ $accept = '.zip,' . implode(',', array_map(static fn (string $x): string => '.' 
             </select>
             <?= error_html('router') ?>
           </div>
-          <div class="form-actions"><button class="btn"<?= $routers ? '' : ' disabled' ?> data-confirm="قراءة مجلد صفحة الهوتسبوت من جهاز MikroTik بدل ملفات صفحتي الحالية؟" data-confirm-type="primary"><?= icon('cloud-download') ?>قراءة الصفحة</button></div>
+          <div class="form-actions"><button class="btn"<?= $routers ? '' : ' disabled' ?> data-confirm="قراءة مجلد صفحة Hot Spot من جهاز MikroTik بدل ملفات صفحتي الحالية؟" data-confirm-type="primary"><?= icon('cloud-download') ?>قراءة الصفحة</button></div>
         </div>
       </form>
 
@@ -394,8 +394,8 @@ $accept = '.zip,' . implode(',', array_map(static fn (string $x): string => '.' 
   <div class="panel-head">
     <h2><?= icon('router') ?>أجهزة MikroTik</h2>
     <div class="panel-tools">
-      <button class="btn btn-primary btn-sm" data-confirm="استبدال صفحة الهوتسبوت على أجهزة MikroTik المحددة (أو كلها)؟" data-confirm-type="primary"><?= icon('cloud-upload') ?>نشر</button>
-      <button class="btn btn-sm" formaction="<?= e(url('/hotspot/page/restore')) ?>" data-confirm="إرجاع صفحة الهوتسبوت السابقة على أجهزة MikroTik المحددة (أو كلها)؟"><?= icon('undo-2') ?>استرجاع</button>
+      <button class="btn btn-primary btn-sm" data-confirm="استبدال صفحة Hot Spot على أجهزة MikroTik المحددة (أو كلها)؟" data-confirm-type="primary"><?= icon('cloud-upload') ?>نشر</button>
+      <button class="btn btn-sm" formaction="<?= e(url('/hotspot/page/restore')) ?>" data-confirm="إرجاع صفحة Hot Spot السابقة على أجهزة MikroTik المحددة (أو كلها)؟"><?= icon('undo-2') ?>استرجاع</button>
     </div>
   </div>
   <?= error_html('routers') ?><?= error_html('panel') ?>

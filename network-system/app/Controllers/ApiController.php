@@ -14,7 +14,7 @@ use App\Services\PortalService;
 use App\Services\SessionTracker;
 
 /**
- * الواجهات العامة: صفحة الهوتسبوت، أحداث جهاز MikroTik، المهمة المجدولة عبر الويب.
+ * الواجهات العامة: صفحة Hot Spot، أحداث جهاز MikroTik، المهمة المجدولة عبر الويب.
  */
 final class ApiController extends Controller
 {
@@ -40,7 +40,7 @@ final class ApiController extends Controller
         return json_response(PortalService::status($request->str('key'), $request->str('u'), $request->str('mac')));
     }
 
-    /** إعلانات صفحة الهوتسبوت لنقطة الاتصال (عروض الشبكة وإعلانات المحلات) */
+    /** إعلانات صفحة Hot Spot لنقطة الاتصال (عروض الشبكة وإعلانات المحلات) */
     public function hotspotAds(Request $request): Response
     {
         $router = PortalService::routerByKey($request->str('key'));

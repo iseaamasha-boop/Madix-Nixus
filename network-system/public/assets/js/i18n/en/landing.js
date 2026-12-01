@@ -35,7 +35,7 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { menu.removeAttribute('open'); } });
   }
 
-  // إضاءة تتبع المؤشر فوق البطاقات (الحاسوب only)
+  // إضاءة تتبع المؤشر فوق Cards (الحاسوب only)
   if (fine) {
     document.addEventListener('pointermove', function (e) {
       var card = e.target.closest && e.target.closest('.lp-spot');

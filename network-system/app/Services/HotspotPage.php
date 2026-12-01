@@ -7,7 +7,7 @@ use App\Core\DB;
 use App\Core\Settings;
 
 /**
- * صفحة الهوتسبوت على أجهزة MikroTik:
+ * صفحة Hot Spot على أجهزة MikroTik:
  *   «صفحة جاهزة»: صفحات login/status/logout/error… من قوالب النظام بإعدادات كل شبكة.
  *   «اربط صفحتي»: صفحة الزبون كما هي مع كتلة ربط واحدة بين <!-- madix:begin --> و<!-- madix:end --> قبل </body>.
  *
@@ -189,6 +189,8 @@ final class HotspotPage
         // اللون الثاني للتدرج: نفس اللون بزاوية أخرى على دائرة الألوان
         [$h, $s, $l] = self::toHsl($rgb);
         $c2 = self::fromHsl(fmod($h + 38, 360), min(1, $s * 1.05), min(0.62, max(0.36, $l)));
+        // اللون المجاور من الجهة الأخرى (لتدرج «بحري» نحو الفيروزي)
+        $c3 = self::fromHsl(fmod($h + 328, 360), min(1, $s * 1.05), min(0.6, max(0.4, $l + 0.06)));
         $rgbStr = $rgb[0] . ',' . $rgb[1] . ',' . $rgb[2];
         return [
             '{C}'   => $hex,
@@ -197,6 +199,7 @@ final class HotspotPage
             '{CL2}' => $mix($rgb, [255, 255, 255], 0.82),
             '{CT}'  => $onWhite >= $onDark ? '#ffffff' : '#111827',
             '{C2}'  => $c2,
+            '{C3}'  => $c3,
             '{CA}'  => 'rgba(' . $rgbStr . ',.28)',
             '{CG}'  => 'rgba(' . $rgbStr . ',.5)',
             '{CF}'  => 'rgba(' . $rgbStr . ',.16)',

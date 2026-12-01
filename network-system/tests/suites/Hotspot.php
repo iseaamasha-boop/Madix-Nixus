@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /*
- * صفحة الهوتسبوت على أجهزة MikroTik: sohaibnet.js وsn-config.js وكل /api/hotspot/*.
+ * صفحة Hot Spot على أجهزة MikroTik: sohaibnet.js وsn-config.js وكل /api/hotspot/*.
  * الصفحات المنشورة على الأجهزة لا تتحدث مع التحديث، فشكل الردود وأسماء الدوال يجب أن تبقى كما هي.
  */
 

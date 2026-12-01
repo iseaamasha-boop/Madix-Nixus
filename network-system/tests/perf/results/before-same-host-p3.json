@@ -784,7 +784,7 @@
     },
     {
       "key": "hotspot",
-      "name": "ربط الهوتسبوت",
+      "name": "ربط Hot Spot",
       "path": "/demo/hotspot",
       "status": 200,
       "ttfb": 28.4,
@@ -1113,7 +1113,7 @@
   ],
   "hotspot": {
     "key": "hotspot-api",
-    "name": "واجهة صفحة الهوتسبوت",
+    "name": "واجهة صفحة Hot Spot",
     "error": "no router key (use --hotspot-key)"
   }
 }

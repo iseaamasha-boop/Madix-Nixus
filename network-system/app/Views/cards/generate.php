@@ -88,7 +88,6 @@ $defPassLen = old('password_length', Settings::get('cards.password_length', '4')
             <?= error_html('routers') ?>
           </div>
           <label class="switch mt-3"><input type="checkbox" name="push_now" value="1"<?= checked(old('push_now', '1') === '1') ?>><span class="track"></span><span>رفع الكروت إلى أجهزة MikroTik الآن بعد التوليد</span></label>
-          <p class="hint mt-1">تظهر الكروت على الجهاز وتعمل حتى لو انقطع اتصاله بالنظام: مع «كل الأجهزة» تُرفع إلى كل الأجهزة المفعّلة التي تعمل عليها الباقة. بدون الرفع يُضاف الكرت إلى الجهاز تلقائياً عند أول دخول له من صفحة الهوتسبوت.</p>
           <?php endif; ?>
         </div>
       </div>

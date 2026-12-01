@@ -4,7 +4,7 @@
 use App\Services\CardRules;
 
 $v->title = 'سجل الدخول';
-$v->breadcrumbs = [['ربط الهوتسبوت', can('hotspot.manage') ? '/hotspot' : null], ['سجل الدخول', null]];
+$v->breadcrumbs = [['ربط Hot Spot', can('hotspot.manage') ? '/hotspot' : null], ['سجل الدخول', null]];
 $events = ['check' => 'تحقق', 'login' => 'دخول', 'logout' => 'خروج'];
 $sources = ['portal' => 'صفحة الدخول', 'router' => 'جهاز MikroTik'];
 ?>

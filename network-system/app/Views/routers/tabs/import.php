@@ -7,10 +7,10 @@ $rid = (int) $router['id'];
     <?php if (can('cards.import')): ?>
     <form method="post" action="<?= e(url('/routers/' . $rid . '/import')) ?>" class="panel">
       <?= csrf_field() ?><input type="hidden" name="kind" value="hotspot">
-      <div class="panel-head"><h3><?= icon('ticket') ?>مستخدمو الهوتسبوت ← كروت</h3></div>
+      <div class="panel-head"><h3><?= icon('ticket') ?>مستخدمو Hot Spot ← كروت</h3></div>
       <div class="panel-body">
         <?php if (!$hsProfiles): ?>
-          <div class="empty"><?= icon('users') ?><div>لا يوجد مستخدمو هوتسبوت محليون غير مُدارين.</div></div>
+          <div class="empty"><?= icon('users') ?><div>لا يوجد مستخدمو Hot Spot محليون غير مُدارين.</div></div>
         <?php elseif (!$categories): ?>
           <div class="notice notice-warning"><?= icon('triangle-alert') ?><div>لا توجد باقات.</div></div>
         <?php else: ?>

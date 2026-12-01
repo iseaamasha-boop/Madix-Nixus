@@ -111,7 +111,7 @@ final class Assistant
             [$scope, $sp] = Auth::routerScope('r.id');
             $ctx['أجهزة_MikroTik'] = array_map(static fn ($r) => array_filter([
                 'الاسم' => $r['name'], 'الحالة' => ['online' => 'متصل', 'offline' => 'منقطع'][$r['status']] ?? 'غير معروف', 'آخر_اتصال' => $r['last_seen_at'],
-                'متصلون_هوتسبوت' => (int) $r['active_hotspot'], 'متصلون_PPP' => (int) $r['active_ppp'], 'حمل_المعالج' => $r['cpu_load'] !== null ? (int) $r['cpu_load'] . '%' : null,
+                'متصلون_Hot_Spot' => (int) $r['active_hotspot'], 'متصلون_PPP' => (int) $r['active_ppp'], 'حمل_المعالج' => $r['cpu_load'] !== null ? (int) $r['cpu_load'] . '%' : null,
                 'الجهد' => $r['voltage'] !== null ? (float) $r['voltage'] : null, 'آخر_خطأ' => $r['status'] === 'offline' ? $r['last_error'] : null,
             ], static fn ($v) => $v !== null && $v !== ''), DB::rows("SELECT r.name, r.status, r.last_seen_at, r.active_hotspot, r.active_ppp, r.cpu_load, r.voltage, r.last_error
                 FROM routers r WHERE r.is_active = 1$scope ORDER BY r.name LIMIT 40", $sp));

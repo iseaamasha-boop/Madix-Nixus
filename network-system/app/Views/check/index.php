@@ -34,7 +34,7 @@ $v->title = 'فحص الكرت';
 <?php endif; ?>
 
 <div class="panel">
-  <div class="panel-head"><h3><?= icon('history') ?>آخر محاولات الدخول من صفحة الهوتسبوت</h3></div>
+  <div class="panel-head"><h3><?= icon('history') ?>آخر محاولات الدخول من صفحة Hot Spot</h3></div>
   <div class="table-wrap">
     <table class="table table-compact">
       <thead><tr><th>الرقم</th><th>النتيجة</th><th>السبب</th><th>جهاز MikroTik</th><th>الوقت</th></tr></thead>

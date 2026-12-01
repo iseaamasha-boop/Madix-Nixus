@@ -100,7 +100,7 @@
       g.fillText(data.network, cx, 310, W - 140);
       g.font = '800 170px ' + font;
       g.fillText(String(data.year), cx, 490);
-      // البطاقات: عمودان
+      // Cards: عمودان
       var cw = (W - 200) / 2, ch = 168, gap = 40, top = 560;
       data.lines.forEach(function (line, i) {
         var col = i % 2, row = Math.floor(i / 2);

@@ -23,7 +23,7 @@ use App\Services\JobRunner;
 use App\Services\PortalService;
 
 /**
- * صفحة الهوتسبوت على أجهزة MikroTik: «صفحة جاهزة» و«اربط صفحتي»، والنشر والاسترجاع على كل الأجهزة.
+ * صفحة Hot Spot على أجهزة MikroTik: «صفحة جاهزة» و«اربط صفحتي»، والنشر والاسترجاع على كل الأجهزة.
  */
 final class HotspotPageController extends Controller
 {
@@ -190,7 +190,7 @@ final class HotspotPageController extends Controller
         $template = $s['template'];
         unset($s['template']);
         HotspotPage::store('ready', ['template' => $template, 'settings' => json_encode($s, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
-        Audit::log('hotspot.page.save', 'حفظ صفحة الهوتسبوت الجاهزة: ' . HotspotPage::TEMPLATES[$template], 'hotspot_page', null, ['template' => $template] + $s);
+        Audit::log('hotspot.page.save', 'حفظ صفحة Hot Spot الجاهزة: ' . HotspotPage::TEMPLATES[$template], 'hotspot_page', null, ['template' => $template] + $s);
         return $this->ok('تم حفظ الصفحة.', '/hotspot/page');
     }
 
@@ -379,7 +379,7 @@ final class HotspotPageController extends Controller
         $row = HotspotPage::row('custom');
         $settings = $row ? (array) json_decode((string) ($row['settings'] ?? ''), true) : [];
         HotspotPage::store('custom', ['settings' => json_encode(['report' => $report] + $settings + ['show_ads' => true], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
-        Audit::log('hotspot.page.upload', 'رفع ملفات صفحة الهوتسبوت: ' . $label, 'hotspot_page', null, [
+        Audit::log('hotspot.page.upload', 'رفع ملفات صفحة Hot Spot: ' . $label, 'hotspot_page', null, [
             'from' => $from, 'files' => array_keys($arranged) + ($detect !== null ? ['login.html'] : []), 'replace' => $replace,
             'skipped' => $skipped, 'converted' => $in['converted'], 'moved' => $moved,
         ]);
@@ -398,7 +398,7 @@ final class HotspotPageController extends Controller
         return $this->ok($message, '/hotspot/page', $back + ['preview' => '1']);
     }
 
-    /** قراءة مجلد صفحة الهوتسبوت كاملاً من جهاز MikroTik (RouterOS 7.13 فأحدث): يستبدل مجلد «صفحتي» */
+    /** قراءة مجلد صفحة Hot Spot كاملاً من جهاز MikroTik (RouterOS 7.13 فأحدث): يستبدل مجلد «صفحتي» */
     public function readFromRouter(Request $request): Response
     {
         $id = $request->int('router');
@@ -427,7 +427,7 @@ final class HotspotPageController extends Controller
             'selectors' => null, 'settings' => json_encode($settings + ['show_ads' => true], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'pick_token' => null, 'pick_until' => null, 'pick_last' => null,
         ]);
-        Audit::log('hotspot.page.upload', 'رفع صفحة الهوتسبوت: ' . $name, 'hotspot_page', null, ['from' => $from, 'bytes' => strlen($html), 'detect' => array_diff_key($detect, ['selectors' => 1])]);
+        Audit::log('hotspot.page.upload', 'رفع صفحة Hot Spot: ' . $name, 'hotspot_page', null, ['from' => $from, 'bytes' => strlen($html), 'detect' => array_diff_key($detect, ['selectors' => 1])]);
         return $detect;
     }
 
@@ -450,7 +450,7 @@ final class HotspotPageController extends Controller
             throw new HttpException(404);
         }
         HotspotBundle::remove($id);
-        Audit::log('hotspot.page.file_delete', 'حذف ملف من صفحة الهوتسبوت: ' . $f['path'], 'hotspot_page', null, ['path' => $f['path'], 'size' => (int) $f['size']]);
+        Audit::log('hotspot.page.file_delete', 'حذف ملف من صفحة Hot Spot: ' . $f['path'], 'hotspot_page', null, ['path' => $f['path'], 'size' => (int) $f['size']]);
         return $this->ok('تم حذف ' . $f['path'] . '.', '/hotspot/page', ['tab' => 'custom']);
     }
 
@@ -601,7 +601,7 @@ final class HotspotPageController extends Controller
         $settings = (array) json_decode((string) $row['settings'], true);
         $settings['show_ads'] = $request->bool('show_ads');
         HotspotPage::store('custom', ['selectors' => $sel ? json_encode($sel, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null, 'settings' => json_encode($settings, JSON_UNESCAPED_UNICODE)]);
-        Audit::log('hotspot.page.selectors', 'حفظ حقول صفحة الهوتسبوت', 'hotspot_page', null, ['selectors' => $sel, 'show_ads' => $settings['show_ads']]);
+        Audit::log('hotspot.page.selectors', 'حفظ حقول صفحة Hot Spot', 'hotspot_page', null, ['selectors' => $sel, 'show_ads' => $settings['show_ads']]);
         return $this->ok('تم الحفظ.', '/hotspot/page', ['tab' => 'custom']);
     }
 
@@ -700,7 +700,7 @@ final class HotspotPageController extends Controller
         if (!$targets) {
             return $this->backWithErrors($request, ['routers' => 'لا توجد أجهزة MikroTik فعّالة ضمن التحديد.'], '/hotspot/page');
         }
-        $job = JobRunner::create('page_restore', 'استرجاع صفحة الهوتسبوت السابقة على ' . count($targets) . ' جهاز MikroTik', ['router_ids' => $targets, 'by' => Auth::id()], count($targets), Auth::id());
+        $job = JobRunner::create('page_restore', 'استرجاع صفحة Hot Spot السابقة على ' . count($targets) . ' جهاز MikroTik', ['router_ids' => $targets, 'by' => Auth::id()], count($targets), Auth::id());
         return redirect('/jobs/' . $job);
     }
 

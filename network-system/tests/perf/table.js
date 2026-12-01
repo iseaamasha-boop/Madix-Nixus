@@ -48,7 +48,7 @@ console.log(rows.map((r) => '| ' + r.join(' | ') + ' |').join('\n'));
 const hs = (r) => r.hotspot || {};
 const H = hs(a);
 const HB = b ? hs(b) : {};
-console.log('\n| واجهة صفحة الهوتسبوت | TTFB ms | SQL (عدد/ms) | الحجم بايت |\n| --- | --- | --- | --- |');
+console.log('\n| واجهة صفحة Hot Spot | TTFB ms | SQL (عدد/ms) | الحجم بايت |\n| --- | --- | --- | --- |');
 for (const k of ['info', 'status', 'config', 'sdk']) {
   if (!H[k]) { continue; }
   const y = HB[k] || {};

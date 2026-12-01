@@ -143,7 +143,7 @@ final class Migrator
                 DB::pdo()->exec('DROP TABLE IF EXISTS bot_chats');
                 break;
             case 13:
-                // الحسابات الخاصة: حساب هوتسبوت باسم مستخدم وكلمة مرور وحدود خاصة به (باقة ودفعة مخفيتان لكل حساب)
+                // الحسابات الخاصة: حساب Hot Spot باسم مستخدم وكلمة مرور وحدود خاصة به (باقة ودفعة مخفيتان لكل حساب)
                 self::addColumns('categories', ['is_custom' => 'TINYINT(1) NOT NULL DEFAULT 0 AFTER is_active']);
                 self::addIndex('categories', 'idx_categories_custom', '(is_custom)');
                 DB::query("ALTER TABLE batches MODIFY COLUMN source ENUM('generated','imported','router','custom') NOT NULL");
@@ -152,7 +152,7 @@ final class Migrator
                 DB::query("UPDATE employees SET theme = 'light' WHERE theme = 'system'");
                 break;
             case 14:
-                // إعلانات صفحة الهوتسبوت
+                // إعلانات صفحة Hot Spot
                 self::createTables(['hotspot_ads']);
                 break;
             case 15:
@@ -201,7 +201,7 @@ final class Migrator
                 self::createTables(['map_nodes', 'map_links']);
                 break;
             case 24:
-                // صفحة الهوتسبوت على أجهزة MikroTik: «صفحة جاهزة» و«اربط صفحتي»، وسجل النشر لكل جهاز (للاسترجاع)
+                // صفحة Hot Spot على أجهزة MikroTik: «صفحة جاهزة» و«اربط صفحتي»، وسجل النشر لكل جهاز (للاسترجاع)
                 self::createTables(['hotspot_pages', 'hotspot_page_deploys']);
                 break;
             case 25:

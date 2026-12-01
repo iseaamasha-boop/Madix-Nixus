@@ -4,8 +4,8 @@
  *   node tests/browser/router-tabs.js http://127.0.0.1:8090 [--theme=light|dark|black]
  * بيانات الدخول: MNX_TENANT (اسم الحساب)، MNX_USER/MNX_PASS (مالك الشبكة).
  *
- * 390 و360: سهم «القسم التالي» ظاهر و«السابق» مخفي في القسم الأول، والسهم ينقل إلى القسم التالي (الهوتسبوت)،
- *           والقسم الأخير بلا سهم تالٍ؛ بطاقات الأرقام واللوحات بعرض الصفحة كلوحة التحكم (16px من الطرفين)،
+ * 390 و360: سهم «التالي» ظاهر و«السابق» مخفي أول الشريط؛ السهم يحرّك الشريط فقط ولا يفتح قسماً (2026-12-02)،
+ *           وفي نهاية الشريط لا سهم تالٍ؛ بطاقات الأرقام واللوحات بعرض الصفحة كلوحة التحكم (16px من الطرفين)،
  *           والجداول في بطاقة واحدة؛ والشريط فوق المحتوى لا يتحرك حين يظهر السهمان؛ بلا تمدد أفقي.
  * 1280: لوحة واحدة بإطارها والأقسام داخلها كما كانت، والسهمان حين لا يتسع الشريط.
  * التبويبات داخل الصفحة ([data-tabs]) تبقى تعمل حين يُلف شريطها بالسهمين.
@@ -92,17 +92,41 @@ async function phone(browser, w) {
   ok(Math.abs(dash[0] - geo.left) <= 1 && Math.abs(dash[1] - geo.right) <= 1, 'same width as the dashboard cards (' + dash.map(Math.round).join(' / ') + ')');
   await p.goto(BASE + href);
   await p.waitForTimeout(300);
-  // السهم ينقل إلى القسم التالي
+  // السهم يحرّك الشريط فقط: لا ينتقل إلى قسم ولا يغيّر القسم المفتوح (طلب صاحب المشروع 2026-12-02)
   const y0 = await p.$eval('.router-tabs .tabs', (e) => e.getBoundingClientRect().top);
-  await Promise.all([p.waitForNavigation(), p.click('.router-tabs [data-tabs-next]')]);
-  await p.waitForTimeout(400);
+  const url0 = p.url();
+  const firstLeft = () => p.$eval('.router-tabs .tab', (t) => Math.round(t.getBoundingClientRect().left));
+  const x0 = await firstLeft();
+  let navigated = false;
+  const onNav = (f) => { if (f === p.mainFrame()) { navigated = true; } };
+  p.on('framenavigated', onNav);
+  await p.click('.router-tabs [data-tabs-next]');
+  await p.waitForTimeout(700);
   st = await tabState(p);
-  ok(/tab=hotspot/.test(p.url()) && st.index === 1 && /الهوتسبوت/.test(st.label), 'next arrow opens the next section: ' + st.label);
-  ok(st.prev && st.next && st.activeVisible, 'both arrows, the section in view');
-  ok(Math.abs((await p.$eval('.router-tabs .tabs', (e) => e.getBoundingClientRect().top)) - y0) <= 1, 'the strip did not move');
-  await Promise.all([p.waitForNavigation(), p.click('.router-tabs [data-tabs-prev]')]);
+  const x1 = await firstLeft();
+  ok(!navigated && p.url() === url0 && st.index === 0, 'next arrow does not open a section (still: ' + st.label + ')');
+  ok(x1 !== x0, 'next arrow moved the strip (' + x0 + ' → ' + x1 + ')');
+  ok(st.prev, 'the previous arrow appears once the strip has moved');
+  ok(Math.abs((await p.$eval('.router-tabs .tabs', (e) => e.getBoundingClientRect().top)) - y0) <= 1, 'the strip did not move up or down');
+  // حتى نهاية الشريط: يختفي سهم «التالي»
+  for (let i = 0; i < 8 && (await tabState(p)).next; i++) {
+    await p.click('.router-tabs [data-tabs-next]');
+    await p.waitForTimeout(500);
+  }
   st = await tabState(p);
-  ok(/tab=overview/.test(p.url()) && st.index === 0, 'previous arrow goes back');
+  ok(!st.next && st.prev && st.index === 0 && !navigated, 'end of the strip: no next arrow, still the same section');
+  // «السابق» يعيد الشريط إلى أوله
+  for (let i = 0; i < 8 && (await tabState(p)).prev; i++) {
+    await p.click('.router-tabs [data-tabs-prev]');
+    await p.waitForTimeout(500);
+  }
+  st = await tabState(p);
+  ok(!st.prev && st.next && st.index === 0 && Math.abs((await firstLeft()) - x0) <= 2 && !navigated, 'previous arrow brings the strip back, no section opened');
+  p.off('framenavigated', onNav);
+  // اختيار قسم بالنقر عليه ما زال يفتحه
+  await Promise.all([p.waitForNavigation(), p.click('.router-tabs .tab:nth-child(2)')]);
+  st = await tabState(p);
+  ok(/tab=hotspot/.test(p.url()) && st.index === 1 && st.activeVisible, 'a tapped section still opens: ' + st.label);
   // جدول في بطاقة واحدة
   await p.goto(BASE + href + '?tab=active');
   await p.waitForTimeout(500);
@@ -161,15 +185,23 @@ async function inPage(browser) {
   const before = await p.evaluate(() => { const a = document.querySelector('[data-tabs] .tab.is-active'); return a ? a.getAttribute('data-tab') : ''; });
   const nextVisible = await p.evaluate(() => { const b = document.querySelector('[data-tabs]').closest('.tabs-bar').querySelector('[data-tabs-next]'); return b && !b.hidden; });
   if (nextVisible) {
+    const sl = () => p.evaluate(() => Math.round(document.querySelector('[data-tabs]').scrollLeft));
+    const s0 = await sl();
     await p.click('[data-tabs-next]');
-    await p.waitForTimeout(300);
+    await p.waitForTimeout(600);
     const after = await p.evaluate(() => {
       const a = document.querySelector('[data-tabs] .tab.is-active');
-      const name = a ? a.getAttribute('data-tab') : '';
-      const panel = document.querySelector('[data-tab-panel="' + name + '"]');
-      return { name, shown: !!panel && panel.classList.contains('is-active') };
+      return a ? a.getAttribute('data-tab') : '';
     });
-    ok(after.name !== before && after.shown, 'the next arrow switches the in-page tab and shows its panel (' + before + ' → ' + after.name + ')');
+    ok(after === before && (await sl()) !== s0, 'the next arrow moves the in-page strip without switching the tab (' + before + ')');
+    // النقر على تبويب ما زال يبدّله ويُظهر لوحته
+    const other = await p.evaluate(() => { const t = Array.from(document.querySelectorAll('[data-tabs] .tab')).find((x) => !x.classList.contains('is-active')); return t ? t.getAttribute('data-tab') : ''; });
+    if (other) {
+      await p.click('[data-tabs] .tab[data-tab="' + other + '"]');
+      await p.waitForTimeout(300);
+      const shown = await p.evaluate((n) => { const panel = document.querySelector('[data-tab-panel="' + n + '"]'); return !!panel && panel.classList.contains('is-active'); }, other);
+      ok(shown, 'a tapped in-page tab still shows its panel (' + other + ')');
+    }
   } else {
     ok(true, 'single in-page tab');
   }

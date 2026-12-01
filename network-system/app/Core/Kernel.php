@@ -7,7 +7,7 @@ use Throwable;
 
 final class Kernel
 {
-    /** مسارات عامة بلا جلسة (واجهات الهوتسبوت وجهاز MikroTik والمهام المجدولة) */
+    /** مسارات عامة بلا جلسة (واجهات Hot Spot وجهاز MikroTik والمهام المجدولة) */
     private const STATELESS = ['/api/hotspot', '/api/router', '/api/app', '/api/whatsapp', '/api/bot', '/api/rum', '/cron', '/hotspot/sdk', '/health'];
 
     /** صفحات لا تُحفظ في المتصفح إطلاقاً: الدخول، والحساب (التحقق بخطوتين ورموز الاسترجاع)، والإعدادات، والتثبيت */
@@ -106,7 +106,7 @@ final class Kernel
             } else {
                 $tenant = Platform::tenantBySlug($seg);
                 if (!$tenant && ($tenant = Platform::tenantByAlias($seg))) {
-                    // اسم سابق للحساب: المتصفح يُحوَّل إلى الرابط الجديد، وما عداه (صفحات الهوتسبوت على الأجهزة، البوت، التطبيق) يُخدم كما هو
+                    // اسم سابق للحساب: المتصفح يُحوَّل إلى الرابط الجديد، وما عداه (صفحات Hot Spot على الأجهزة، البوت، التطبيق) يُخدم كما هو
                     $uri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
                     $root = root_path();
                     $canonical = $root . '/' . $tenant['slug'] . substr($uri, strlen($root . '/' . $seg));

@@ -10,10 +10,10 @@ use App\MikroTik\Gateway;
 use App\MikroTik\MikroTikException;
 
 /**
- * نشر صفحة الهوتسبوت على جهاز MikroTik واسترجاع ما كان قبلها، بنفس آلية HotspotSdk::deploy():
+ * نشر صفحة Hot Spot على جهاز MikroTik واسترجاع ما كان قبلها، بنفس آلية HotspotSdk::deploy():
  * الملفات تُخدم من النظام برابط فيه مفتاح الجهاز، والجهاز ينزّلها بأمر /tool/fetch.
  *
- *   «صفحة جاهزة»: مجلد جديد madix-page (أو flash/madix-page) ثم html-directory لملفات تعريف الهوتسبوت المستخدمة عليه
+ *   «صفحة جاهزة»: مجلد جديد madix-page (أو flash/madix-page) ثم html-directory لملفات تعريف Hot Spot المستخدمة عليه
  *                (وhtml-directory-override إن كان مضبوطاً). القيم القديمة تُحفظ أول مرة؛ الاسترجاع يعيدها كما كانت.
  *   «صفحتي»: مجلد الزبون كاملاً في مجلده نفسه: ملفاته كما هي، وصفحات MikroTik مربوطة (login.html بالربط التلقائي
  *            وlogin.orig.html أصلها، status/alogin/logout بالوقت والرصيد المتبقي، error بالرسالة العربية)، وlogin.html آخر ملف.
@@ -26,7 +26,7 @@ final class HotspotPageDeploy
 {
     public const FOLDER = 'madix-page';
 
-    /** ملفات تعريف الهوتسبوت التي تستخدمها خوادم الهوتسبوت فعلاً */
+    /** ملفات تعريف Hot Spot التي تستخدمها خوادم Hot Spot فعلاً */
     private static function profilesInUse(Gateway $gw): array
     {
         $profiles = [];
@@ -43,7 +43,7 @@ final class HotspotPageDeploy
         return array_values($used);
     }
 
-    /** المجلد الذي يخدم منه الهوتسبوت فعلاً (override أولاً) */
+    /** المجلد الذي يخدم منه Hot Spot فعلاً (override أولاً) */
     public static function servedDir(array $p): string
     {
         $o = trim((string) ($p['html-directory-override'] ?? ''));
@@ -74,7 +74,7 @@ final class HotspotPageDeploy
         foreach ($old as $o) {
             $rows = $c->print('/ip/hotspot/profile', ['name' => (string) $o['name']], ['.id', 'name', 'html-directory-override']);
             if (!$rows) {
-                throw new \RuntimeException('ملف تعريف الهوتسبوت «' . $o['name'] . '» لم يعد موجوداً.');
+                throw new \RuntimeException('ملف تعريف Hot Spot «' . $o['name'] . '» لم يعد موجوداً.');
             }
             $props = ['html-directory' => (string) $o['dir']];
             if ((string) $o['override'] !== '' || ($current !== null && trim((string) ($rows[0]['html-directory-override'] ?? '')) === $current)) {
@@ -160,7 +160,7 @@ final class HotspotPageDeploy
         } catch (\Throwable $e) {
         }
         self::record($router, $mode, 'failed', $msg, $by);
-        Audit::log('hotspot.page.deploy_failed', 'تعذّر نشر صفحة الهوتسبوت على ' . $router['name'] . ': ' . $msg, 'router', (int) $router['id'], ['mode' => $mode]);
+        Audit::log('hotspot.page.deploy_failed', 'تعذّر نشر صفحة Hot Spot على ' . $router['name'] . ': ' . $msg, 'router', (int) $router['id'], ['mode' => $mode]);
         return ['done' => true, 'ok' => false, 'message' => $msg];
     }
 
@@ -172,7 +172,7 @@ final class HotspotPageDeploy
     {
         $profiles = self::profilesInUse($gw);
         if (!$profiles) {
-            throw new \RuntimeException('لا يوجد خادم هوتسبوت على جهاز MikroTik.');
+            throw new \RuntimeException('لا يوجد خادم Hot Spot على جهاز MikroTik.');
         }
         $row = $mode === 'custom' ? HotspotPage::row('custom') : null;
         if ($mode === 'custom' && (!$row || (string) $row['original'] === '')) {
@@ -193,7 +193,7 @@ final class HotspotPageDeploy
             }
         }
         if ($mode === 'custom' && !self::customerDirs($old)) {
-            throw new \RuntimeException('مجلد صفحات الهوتسبوت غير محدد على جهاز MikroTik.');
+            throw new \RuntimeException('مجلد صفحات Hot Spot غير محدد على جهاز MikroTik.');
         }
         // التبديل بين الوضعين: يُرجع الوضع السابق أولاً
         if ($active && $active['mode'] === 'custom' && $mode === 'ready') {
@@ -264,13 +264,13 @@ final class HotspotPageDeploy
         return ['ops' => $ops, 'pos' => 0, 'dirs' => $dirs, 'old' => $old, 'hash' => substr(sha1(self::json($map)), 0, 12), 'map' => $map, 'orig' => $orig, 'skipped' => $skipped];
     }
 
-    /** الإنهاء بعد وصول كل الملفات: تحويل الهوتسبوت إلى المجلد الجديد (الجاهزة)، Walled Garden، والسجل */
+    /** الإنهاء بعد وصول كل الملفات: تحويل Hot Spot إلى المجلد الجديد (الجاهزة)، Walled Garden، والسجل */
     private static function finish(Gateway $gw, array $router, string $mode, array $ctx, ?int $by): string
     {
         $original = null;
         $originals = null;
         if ($mode === 'ready') {
-            // كل الملفات وصلت: الآن فقط يتحول الهوتسبوت إلى المجلد الجديد
+            // كل الملفات وصلت: الآن فقط يتحول Hot Spot إلى المجلد الجديد
             $c = $gw->client();
             foreach ($ctx['profiles'] as $p) {
                 $props = ['html-directory' => $ctx['dirs'][0]];
@@ -341,7 +341,7 @@ final class HotspotPageDeploy
             $gw->close();
             DB::update('hotspot_page_deploys', ['status' => 'restored', 'restored_at' => now()], 'id = ?', [$active['id']]);
             $dirs = self::customerDirs($old);
-            Audit::log('hotspot.page.restore', 'استرجاع صفحة الهوتسبوت السابقة على ' . $router['name'], 'router', (int) $router['id'], ['mode' => $active['mode'], 'old' => $old]);
+            Audit::log('hotspot.page.restore', 'استرجاع صفحة Hot Spot السابقة على ' . $router['name'], 'router', (int) $router['id'], ['mode' => $active['mode'], 'old' => $old]);
             return ['ok' => true, 'message' => 'تم الاسترجاع: ' . implode('، ', $dirs)];
         } catch (MikroTikException $e) {
             $msg = $e->friendly();
@@ -349,7 +349,7 @@ final class HotspotPageDeploy
             $msg = $e->getMessage();
         }
         DB::update('hotspot_page_deploys', ['message' => mb_substr('تعذّر الاسترجاع: ' . $msg, 0, 255)], 'id = ?', [$active['id']]);
-        Audit::log('hotspot.page.restore_failed', 'تعذّر استرجاع صفحة الهوتسبوت على ' . $router['name'] . ': ' . $msg, 'router', (int) $router['id']);
+        Audit::log('hotspot.page.restore_failed', 'تعذّر استرجاع صفحة Hot Spot على ' . $router['name'] . ': ' . $msg, 'router', (int) $router['id']);
         return ['ok' => false, 'message' => $msg];
     }
 
@@ -379,7 +379,7 @@ final class HotspotPageDeploy
             $gw = Gateway::for($router, 15.0);
             $dir = self::customerDir($gw, $router);
             if ($dir === null) {
-                return ['ok' => false, 'message' => 'لا يوجد خادم هوتسبوت على جهاز MikroTik.'];
+                return ['ok' => false, 'message' => 'لا يوجد خادم Hot Spot على جهاز MikroTik.'];
             }
             $path = trim(rtrim($dir, '/') . '/login.html', '/');
             $active = self::active((int) $router['id']);
@@ -408,7 +408,7 @@ final class HotspotPageDeploy
     }
 
     /**
-     * قراءة مجلد صفحة الهوتسبوت كاملاً من جهاز MikroTik (RouterOS 7.13 فأحدث): كل ملف مقبول يُقرأ بحجمه الكامل،
+     * قراءة مجلد صفحة Hot Spot كاملاً من جهاز MikroTik (RouterOS 7.13 فأحدث): كل ملف مقبول يُقرأ بحجمه الكامل،
      * وما لا يُقرأ كاملاً أو يتجاوز الحدود يُذكر بسببه. ملفات النظام (المكتبة وملف الإعداد وlogin.orig.html) لا تُقرأ.
      * @return array{ok:bool, items?:array<int, array{path:string, bytes:string}>, skipped?:array, dir?:string, message?:string}
      */
@@ -418,7 +418,7 @@ final class HotspotPageDeploy
             $gw = Gateway::for($router, 15.0);
             $dir = self::customerDir($gw, $router);
             if ($dir === null) {
-                return ['ok' => false, 'message' => 'لا يوجد خادم هوتسبوت على جهاز MikroTik.'];
+                return ['ok' => false, 'message' => 'لا يوجد خادم Hot Spot على جهاز MikroTik.'];
             }
             $prefix = trim($dir, '/') . '/';
             $items = [];

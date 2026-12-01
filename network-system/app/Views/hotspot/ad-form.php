@@ -1,6 +1,6 @@
 <?php
 /**
- * إعلان على صفحة الهوتسبوت: إضافة أو تعديل.
+ * إعلان على صفحة Hot Spot: إضافة أو تعديل.
  * @var App\Core\View $v @var ?array $ad @var array $routers
  */
 use App\Core\Session;
@@ -8,7 +8,7 @@ use App\Services\HotspotAds;
 
 $isEdit = $ad !== null;
 $v->title = $isEdit ? 'تعديل إعلان' : 'إعلان جديد';
-$v->breadcrumbs = [['إعلانات صفحة الهوتسبوت', '/hotspot/ads'], [$v->title, null]];
+$v->breadcrumbs = [['إعلانات صفحة Hot Spot', '/hotspot/ads'], [$v->title, null]];
 $v->script('js/ads.js');
 $old = Session::get('_old_now', []);
 $posted = is_array($old) && $old !== [];

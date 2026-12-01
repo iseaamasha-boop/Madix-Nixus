@@ -754,7 +754,7 @@
     },
     {
       "key": "hotspot",
-      "name": "ربط الهوتسبوت",
+      "name": "ربط Hot Spot",
       "path": "/demo/hotspot",
       "status": 200,
       "ttfb": 19.8,
@@ -1013,7 +1013,7 @@
   ],
   "hotspot": {
     "key": "hotspot-api",
-    "name": "واجهة صفحة الهوتسبوت",
+    "name": "واجهة صفحة Hot Spot",
     "info": {
       "ttfb": 7.5,
       "bytes": 419,

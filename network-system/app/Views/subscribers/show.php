@@ -32,7 +32,7 @@ $base = url('/subscribers/' . $sub['id']);
       <div class="flex items-center gap-1 wrap mt-1">
         <?= SubscriberRules::badge($sub) ?>
         <?php if ($open): ?><span class="badge badge-success badge-dot">متصل الآن</span><?php endif; ?>
-        <span class="badge badge-outline"><?= $plan['service'] === 'ppp' ? 'PPPoE' : 'هوتسبوت' ?></span>
+        <span class="badge badge-outline"><?= $plan['service'] === 'ppp' ? 'PPPoE' : 'Hot Spot' ?></span>
         <?php if ($sub['router_state'] === 'disabled'): ?><span class="badge badge-warning"><?= icon('ban') ?>معطّل على جهاز MikroTik</span><?php endif; ?>
         <?php if ($pending): ?><span class="badge badge-warning"><?= icon('clock') ?><?= num($pending) ?> مهمة معلّقة</span><?php endif; ?>
         <span class="text-muted text-sm">#<?= (int) $sub['id'] ?></span>

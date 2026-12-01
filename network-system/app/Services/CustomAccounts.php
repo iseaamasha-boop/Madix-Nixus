@@ -10,11 +10,11 @@ use PDOException;
 use RuntimeException;
 
 /**
- * الحسابات الخاصة: حساب هوتسبوت باسم مستخدم (وكلمة مرور اختيارية) يحدده صاحب الشبكة، بسرعة ومدة وصلاحية خاصة به.
+ * الحسابات الخاصة: حساب Hot Spot باسم مستخدم (وكلمة مرور اختيارية) يحدده صاحب الشبكة، بسرعة ومدة وصلاحية خاصة به.
  *
  * كل حساب كرت عادي في باقة ودفعة مخفيتين خاصتين به (is_custom = 1 و source = custom)،
  * فيعمل بكل ما تعمله الكروت دون أي تغيير عليها: التجهيز على أجهزة MikroTik وملف السرعة،
- * والدخول من صفحة الهوتسبوت، والاستهلاك والانتهاء، والمتابعة والفحص والطباعة.
+ * والدخول من صفحة Hot Spot، والاستهلاك والانتهاء، والمتابعة والفحص والطباعة.
  * بلا كلمة مرور: كلمة المرور هي اسم المستخدم نفسه، فيدخل بالاسم وحده (كما تعمل الكروت ذات الرمز الواحد).
  */
 final class CustomAccounts
@@ -24,7 +24,7 @@ final class CustomAccounts
 
     /** حقول ملف السرعة على جهاز MikroTik */
     public const PROFILE_KEYS = ['rate_up', 'rate_down', 'burst_rate_up', 'burst_rate_down', 'burst_threshold_up', 'burst_threshold_down', 'burst_time', 'shared_users', 'idle_timeout'];
-    /** حدود الحساب (تُطبَّق على مستخدم الهوتسبوت نفسه) */
+    /** حدود الحساب (تُطبَّق على مستخدم Hot Spot نفسه) */
     public const LIMIT_KEYS = ['time_limit', 'validity', 'data_limit', 'lock_mac'];
 
     public const USERNAME_PATTERN = '/^[A-Za-z0-9._@-]{1,64}$/';
@@ -58,7 +58,7 @@ final class CustomAccounts
         return $id !== null ? (int) $id : null;
     }
 
-    /** اسم المستخدم كما يُكتب في صفحة الهوتسبوت: أرقام لاتينية، وحالة الأحرف حسب إعداد الهوتسبوت */
+    /** اسم المستخدم كما يُكتب في صفحة Hot Spot: أرقام لاتينية، وحالة الأحرف حسب إعداد Hot Spot */
     public static function normalizeUsername(string $username): string
     {
         return PortalService::normalizeCode($username);
@@ -343,7 +343,7 @@ final class CustomAccounts
 
     /**
      * تنظيف الباقات المخفية التي لم يبق فيها كرت (بعد حذف حساب من أي مكان: القائمة، حذف كروت، حذف دفعة).
-     * ملف السرعة يُحذف من أجهزة MikroTik بمهمة مؤجلة بعد حذف مستخدم الهوتسبوت، ولا يُحذف إن كان ما زال مستخدماً.
+     * ملف السرعة يُحذف من أجهزة MikroTik بمهمة مؤجلة بعد حذف مستخدم Hot Spot، ولا يُحذف إن كان ما زال مستخدماً.
      * @param array $pairs [category_id => card_id]
      */
     public static function purge(array $pairs): void
@@ -383,7 +383,7 @@ final class CustomAccounts
         ];
     }
 
-    /** حالة الهوتسبوت: هل يمنع إعداد حالة الأحرف اسماً بأحرف مختلطة */
+    /** حالة Hot Spot: هل يمنع إعداد حالة الأحرف اسماً بأحرف مختلطة */
     public static function codeCase(): string
     {
         return (string) Settings::get('hotspot.code_case', 'none');

@@ -34,35 +34,38 @@
 
     var shown = false, queued = false;
 
+    // Every القراءات أولاً then Every الكتابات, والكتابة only حين تتغير Value: لا Redo Account للتخطيط in Every Border أثناء التمرير
     function widths() {
-      var src = thead.rows[0].cells, dst = clone.tHead.rows[0].cells;
-      clone.style.width = table.getBoundingClientRect().width + 'px';
-      for (var i = 0; i < src.length && i < dst.length; i++) {
-        var w = src[i].getBoundingClientRect().width + 'px';
-        dst[i].style.width = w; dst[i].style.minWidth = w; dst[i].style.maxWidth = w;
-      }
+      var src = thead.rows[0].cells, dst = clone.tHead.rows[0].cells, ws = [];
+      var tw = table.getBoundingClientRect().width;
+      for (var i = 0; i < src.length && i < dst.length; i++) { ws.push(src[i].getBoundingClientRect().width + 'px'); }
+      clone.style.width = tw + 'px';
+      for (var j = 0; j < ws.length; j++) { dst[j].style.width = ws[j]; dst[j].style.minWidth = ws[j]; dst[j].style.maxWidth = ws[j]; }
     }
     function syncChecks() {
       var a = thead.querySelectorAll('input[type=checkbox]'), b = clone.querySelectorAll('input[type=checkbox]');
       for (var i = 0; i < a.length && i < b.length; i++) { b[i].checked = a[i].checked; b[i].indeterminate = a[i].indeterminate; }
     }
-    function place() {
-      var w = wrap.getBoundingClientRect();
-      bar.style.top = topOffset() + 'px';
-      bar.style.left = w.left + 'px';
-      bar.style.width = w.width + 'px';
-      bar.scrollLeft = wrap.scrollLeft;
+    var last = { top: '', left: '', width: '' };
+    function set(prop, v) {
+      if (last[prop] !== v) { last[prop] = v; bar.style[prop] = v; }
+    }
+    function place(top, w) {
+      set('top', top + 'px');
+      set('left', w.left + 'px');
+      set('width', w.width + 'px');
+      if (bar.scrollLeft !== wrap.scrollLeft) { bar.scrollLeft = wrap.scrollLeft; }
     }
     function update() {
       queued = false;
-      var top = topOffset(), t = table.getBoundingClientRect(), h = thead.getBoundingClientRect();
+      var top = topOffset(), t = table.getBoundingClientRect(), h = thead.getBoundingClientRect(), w = wrap.getBoundingClientRect();
       var show = h.top < top && t.bottom > top + h.height * 2 && t.width > 0;
       if (show !== shown) {
         shown = show;
         if (show) { widths(); syncChecks(); }
         bar.classList.toggle('is-on', show);
       }
-      if (show) { place(); }
+      if (show) { place(top, w); }
     }
     function soon() {
       if (!queued) { queued = true; requestAnimationFrame(update); }

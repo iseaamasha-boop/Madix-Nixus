@@ -14,9 +14,50 @@
   var cfg = JSON.parse(cfgNode.textContent);
   var esc = SN.esc;
 
-  var map = L.map(holder, { zoomControl: true, worldCopyJump: true });
+  // Map لا تحبس تمرير Page (طلب Owner of المشروع 2026-12-02):
+  // on اللمس يمرّر الإصبع الواحد Page, وإصبعان يحرّكان Map ويكبّرانها (وفي وضع “Move” Working الإصبع الواحد on the map);
+  // and on الكمبيوتر تمرّر العجلة Page, وCtrl (or ⌘) مع العجلة or قرص panel اللمس يكبّر Map.
+  // التلميحة Code مرئي قصير بلا Text إرشادي: إصبعان مع سهم التحريك, or Key Ctrl مع Code التكبير.
+  var coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  var map = L.map(holder, { zoomControl: true, worldCopyJump: true, scrollWheelZoom: false, dragging: !coarse });
   map.setView([cfg.view[0], cfg.view[1]], cfg.view[2]);
   SNGeo.attachLayers(map);
+  var hintEl = null, hintTimer = null, hintKind = '';
+  function hint(kind) {
+    if (!hintEl) {
+      hintEl = document.createElement('div');
+      hintEl.className = 'map-hint';
+      hintEl.setAttribute('aria-hidden', 'true');
+      holder.appendChild(hintEl);
+    }
+    if (hintKind !== kind) {
+      hintKind = kind;
+      hintEl.innerHTML = kind === 'touch'
+        ? '<span class="mh-fingers"><b></b><b></b></span>' + SN.icon('move')
+        : '<kbd dir="ltr">Ctrl</kbd><span class="mh-plus">+</span>' + SN.icon('zoom-in');
+    }
+    hintEl.classList.add('is-on');
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(function () { hintEl.classList.remove('is-on'); }, 1400);
+  }
+  holder.addEventListener('touchmove', function (e) {
+    if (e.touches.length === 1 && !map.dragging.enabled()) { hint('touch'); }
+  }, { passive: true });
+  var wheelAcc = 0, wheelAt = 0;
+  holder.addEventListener('wheel', function (e) {
+    if (!e.ctrlKey && !e.metaKey) {
+      hint('wheel');
+      return;
+    }
+    e.preventDefault();
+    wheelAcc += e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+    var now = Date.now();
+    if (Math.abs(wheelAcc) < 60 || now - wheelAt < 140) { return; }
+    var step = wheelAcc < 0 ? 1 : -1;
+    wheelAcc = 0;
+    wheelAt = now;
+    map.setZoomAround(map.mouseEventToContainerPoint(e), Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), map.getZoom() + step)));
+  }, { passive: false });
 
   var groups = {
     links: L.layerGroup().addTo(map),
@@ -469,6 +510,8 @@
         if (mk.dragging) { if (mode === 'move') { mk.dragging.enable(); } else { mk.dragging.disable(); } }
       });
     });
+    // on اللمس: in وضع “Move” يسحب الإصبع الواحد العلامات and Map, وفي غيره يمرّر Page
+    if (coarse) { if (mode === 'move') { map.dragging.enable(); } else { map.dragging.disable(); } }
     // Subscribers: علامات قابلة للسحب in وضع التحريك only, ورسم سريع in غيره
     if ((mode === 'move') !== subDrag) { render(); }
     if (mode !== 'link') { markLinkFrom(null); }

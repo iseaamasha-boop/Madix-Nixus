@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /*
- * ربط صفحة الهوتسبوت على أجهزة MikroTik: الربط التلقائي في المكتبة، «صفحة جاهزة»، «اربط صفحتي»، والنشر والاسترجاع.
+ * ربط صفحة Hot Spot على أجهزة MikroTik: الربط التلقائي في المكتبة، «صفحة جاهزة»، «اربط صفحتي»، والنشر والاسترجاع.
  * التوافق: الصفحات القديمة بـ SNHotspot.login اليدوي وواجهات /api/hotspot/* تبقى كما هي.
  */
 
@@ -190,7 +190,7 @@ return [
         $tb = $env->tenant('hpb', 5, 20);
         T::status(200, $h->get($tb['path'] . '/hotspot/sdk/' . $tb['slug'] . '.js'));
         T::status(404, $h->get($tb['path'] . '/hotspot/sdk/' . $name), 'network a file name on network b');
-        // صفحة «ربط الهوتسبوت» تعرض اسم الشبكة ولا تعرض sohaibnet.js
+        // صفحة «ربط Hot Spot» تعرض اسم الشبكة ولا تعرض sohaibnet.js
         $page = $env->owner('a')->get($t['path'] . '/hotspot');
         T::status(200, $page);
         T::contains('<script src="' . $name . '"></script>', html_entity_decode($page['body']), 'snippet uses the network name');
@@ -214,6 +214,7 @@ return [
             $base = ['name' => $evil, 'tagline' => $evil, 'ticker' => $evil, 'footer' => $evil, 'color' => '', 'font' => '', 'whatsapp' => '970599000111', 'phone' => '0594509940',
                 'show_prices' => true, 'show_ads' => true, 'logo' => '', 'logo_plain' => false, 'bg' => '', 'pay_on' => true, 'pay_label' => $evil, 'pay_link' => 'https://example.com/pay?a=1&b=2', 'pay_icon' => '',
                 'cards' => ['7' => ['on' => true, 'badge' => $evil, 'desc' => $evil], '8' => ['on' => false, 'badge' => '', 'desc' => '']]];
+            $skeletons = [];
             foreach (array_keys(HotspotPage::TEMPLATES) as $tpl) {
                 $files = HotspotPage::readyFiles(['template' => $tpl] + $base);
                 T::eq(HotspotPage::READY_PAGES, array_slice(array_keys($files), 0, 7), $tpl . ': pages first');
@@ -240,6 +241,13 @@ return [
                     T::contains($needle, $login, $tpl . ': ' . $needle);
                 }
                 T::contains('href="https://wa.me/970599000111"', $login, $tpl . ': WhatsApp link');
+                // رسالة الخطأ فوق حقل اسم المستخدم، حمراء وتهتز عند ظهورها، وتختفي فارغة (فتهتز من جديد مع كل خطأ)
+                T::ok(strpos($login, 'id="sn-error"') < strpos($login, 'id="sn-code"'), $tpl . ': error message above the username field');
+                T::ok(preg_match('/\.err\{[^}]*animation:snShake/', $login) === 1 && str_contains($login, '@keyframes snShake') && str_contains($login, '.err:empty{display:none}'), $tpl . ': error shakes in, hidden while empty');
+                preg_match_all('/class="([^"]+)"/', $login, $cm);
+                $classes = array_unique(preg_split('/\s+/', implode(' ', $cm[1])));
+                sort($classes);
+                $skeletons[$tpl] = implode(' ', $classes);
                 T::contains('href="tel:0594509940"', $login, $tpl . ': phone link');
                 T::contains('<a class="pay" href="https://example.com/pay?a=1&amp;b=2"><span>شبكة &lt;script&gt;', $login, $tpl . ': pay button with its escaped label');
                 T::contains('<script src="' . HotspotSdk::sdkName() . '">', $login, $tpl . ': network-named library');
@@ -253,6 +261,8 @@ return [
                 T::ok($sz['login'] < HotspotPage::LOGIN_BUDGET, $tpl . ': login.html ' . $sz['login'] . ' < ' . HotspotPage::LOGIN_BUDGET);
                 T::ok($sz['folder'] < HotspotPage::FOLDER_BUDGET, $tpl . ': folder ' . $sz['folder'] . ' < ' . HotspotPage::FOLDER_BUDGET);
             }
+            // عشرة هياكل مختلفة (عناصر الصفحة نفسها تختلف)، لا تخطيط واحد بعشرة ألوان
+            T::eq(10, count(array_unique($skeletons)), 'ten different structures');
             // الخط: خط الجهاز بلا ملفات، وكل خط مختار بملفاته الأربعة
             $sys = HotspotPage::readyFiles(['template' => 'emerald', 'font' => 'system'] + $base);
             T::ok(!preg_grep('#^fonts/#', array_keys($sys)) && !str_contains($sys['login.html'], '@font-face'), 'device font: no font files');
@@ -271,7 +281,8 @@ return [
             // الشعار بخلفية شفافة، وأيقونة زر الدفع مع الصفحة
             $withLogo = HotspotPage::readyFiles(['template' => 'mint', 'logo_plain' => true] + $base, ['logo.png', 'PNG'], null, ['pay.png', 'ICON']);
             T::ok(isset($withLogo['logo.png'], $withLogo['pay.png']), 'logo and pay icon shipped with the page');
-            T::contains('<span class="logo plain"><img src="logo.png"', $withLogo['login.html'], 'logo without its frame');
+            T::contains('<span class="ava plain"><img src="logo.png"', $withLogo['login.html'], 'logo without its frame (the design\'s own logo place)');
+            T::contains('<span class="logo plain"><img src="logo.png"', HotspotPage::readyFiles(['template' => 'madix', 'logo_plain' => true] + $base, ['logo.png', 'PNG'])['login.html'], 'logo without its frame in Madix');
             T::contains('<img src="pay.png"', $withLogo['login.html'], 'pay icon on the button');
             // البطاقات معطّلة: لا شريط سفلي ولا قسم بطاقات
             $noCards = HotspotPage::readyFiles(['template' => 'ocean', 'show_prices' => false] + $base);
@@ -326,7 +337,7 @@ return [
         $h->get($t['path'] . '/hotspot/page');
         $p = $h->request('POST', $t['path'] . '/hotspot/page/preview', http_build_query(['_token' => $h->csrf, 'template' => 'sunset', 'name' => 'معاينة', 'color' => '#0f766e', 'show_prices' => '1', 'page' => 'status']), ['Content-Type' => 'application/x-www-form-urlencoded', 'Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest']);
         T::status(200, $p);
-        T::ok(($p['json']['ok'] ?? false) && str_contains($p['json']['html'], 'معاينة') && str_contains($p['json']['html'], 'متصل'), 'status page preview');
+        T::ok(($p['json']['ok'] ?? false) && str_contains($p['json']['html'], 'معاينة') && str_contains($p['json']['html'], 'تفاصيل اتصالك'), 'status page preview');
         T::notContains('$(', $p['json']['html'], 'preview has MikroTik values filled');
         T::notContains('<script src=', $p['json']['html'], 'preview loads nothing from outside the frame');
         T::ok($p['json']['sizes']['login'] < $p['json']['budget']['login'], 'sizes reported');
@@ -985,7 +996,7 @@ return [
                 T::ok(App\Services\HotspotPageDeploy::restore($r)['ok'], 'restore');
                 $p = $read()['profiles'][0];
                 T::eq(['flash/hotspot', 'flash/custom'], [$p['html-directory'], $p['html-directory-override']], 'both values back');
-                // فشل تنزيل ملف: الهوتسبوت يبقى على صفحته
+                // فشل تنزيل ملف: Hot Spot يبقى على صفحته
                 $write(['fail_fetch' => 'ready-status.html']);
                 $res = App\Services\HotspotPageDeploy::deploy($r, 'ready');
                 T::eq(false, $res['ok'], 'failed fetch reported');
@@ -1152,11 +1163,11 @@ return [
             } finally {
                 Tenant::leave();
             }
-            // تبويب الهوتسبوت في صفحة الجهاز: الخوادم وملفات المجلد والحالة، وأزرار النشر لمن يملك hotspot.manage فقط
+            // تبويب Hot Spot في صفحة الجهاز: الخوادم وملفات المجلد والحالة، وأزرار النشر لمن يملك hotspot.manage فقط
             $tab = $h->ajax('GET', $t['path'] . '/routers/' . $r['id'] . '?tab=hotspot&fragment=1');
             $html = (string) ($tab['json']['html'] ?? '');
             T::ok($tab['json']['ok'] ?? false, 'hotspot tab loads from the device');
-            foreach (['خوادم الهوتسبوت', 'bridge', 'hotspot', 'css/style.css', 'img/logo.png', 'md5.js', 'login.orig.html', 'ربط النظام', $t['slug'] . '.js', '/hotspot/page/deploy', 'نشر صفحتي', 'تعديل الصفحة'] as $s) {
+            foreach (['خوادم Hot Spot', 'bridge', 'hotspot', 'css/style.css', 'img/logo.png', 'md5.js', 'login.orig.html', 'ربط النظام', $t['slug'] . '.js', '/hotspot/page/deploy', 'نشر صفحتي', 'تعديل الصفحة'] as $s) {
                 T::contains($s, $html, 'hotspot tab: ' . $s);
             }
             $page = $h->get($t['path'] . '/routers/' . $r['id'] . '?tab=hotspot')['body'];
@@ -1168,7 +1179,7 @@ return [
             $env->employee('hpf', 'hpview', 'ViewPass123', ['routers.view']);
             $v = $env->owner('hpf', ['hpview', 'ViewPass123']);
             $vt = (string) ($v->ajax('GET', $t['path'] . '/routers/' . $r['id'] . '?tab=hotspot&fragment=1')['json']['html'] ?? '');
-            T::contains('خوادم الهوتسبوت', $vt, 'viewer sees the hotspot');
+            T::contains('خوادم Hot Spot', $vt, 'viewer sees the hotspot');
             T::notContains('/hotspot/page/deploy', $vt, 'viewer has no deploy buttons');
         } finally {
             $stop();

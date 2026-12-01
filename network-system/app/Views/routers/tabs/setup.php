@@ -20,13 +20,13 @@ $rid = (int) $router['id'];
             <input class="input input-ltr" value="<?= e($router['router_key']) ?>" readonly id="rkey">
             <button type="button" class="btn" data-copy-target="#rkey"><?= icon('copy') ?></button>
           </div>
-          <form method="post" action="<?= e(url('/routers/' . $rid . '/key')) ?>" data-confirm="تجديد المفتاح يوقف ربط صفحة الهوتسبوت الحالية حتى تُنشر الملفات مجدداً. متابعة؟">
+          <form method="post" action="<?= e(url('/routers/' . $rid . '/key')) ?>" data-confirm="تجديد المفتاح يوقف ربط صفحة Hot Spot الحالية حتى تُنشر الملفات مجدداً. متابعة؟">
             <?= csrf_field() ?><button class="btn btn-soft-danger btn-sm"><?= icon('refresh-cw') ?>تجديد المفتاح</button>
           </form>
         </div>
       </div>
       <div class="panel">
-        <div class="panel-head"><h3><?= icon('wifi') ?>ملفات ربط الهوتسبوت</h3></div>
+        <div class="panel-head"><h3><?= icon('wifi') ?>ملفات ربط Hot Spot</h3></div>
         <div class="panel-body stack" style="gap:10px">
           <dl class="kv">
             <dt>رابط النظام</dt><dd><span class="mono text-sm"><?= e(Settings::panelUrl() ?: '—') ?></span></dd>

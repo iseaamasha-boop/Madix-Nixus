@@ -1,6 +1,6 @@
 <?php
 /**
- * الحسابات الخاصة: حسابات هوتسبوت باسم مستخدم وكلمة مرور اختيارية وحدود خاصة بكل حساب.
+ * الحسابات الخاصة: حسابات Hot Spot باسم مستخدم وكلمة مرور اختيارية وحدود خاصة بكل حساب.
  * @var App\Core\View $v @var array $rows @var App\Core\Paginator $pager @var int $total @var array $online @var array $counts @var array $filters
  */
 use App\Core\Request;
@@ -9,7 +9,7 @@ use App\Services\CustomAccounts;
 use App\Services\Units;
 
 $v->title = 'الحسابات الخاصة';
-$v->subtitle = 'حسابات هوتسبوت باسم مستخدم وكلمة مرور، بسرعة ومدة خاصة بكل حساب';
+$v->subtitle = 'حسابات Hot Spot باسم مستخدم وكلمة مرور، بسرعة ومدة خاصة بكل حساب';
 $v->actions = '<a class="btn btn-primary" href="' . e(url('/cards/accounts/create')) . '">' . icon('user-plus') . 'حساب خاص جديد</a>';
 $req = Request::current();
 // الحساب الجاهز الذي لم يُستخدم بعد يظهر «جاهز» بدل «مباع»

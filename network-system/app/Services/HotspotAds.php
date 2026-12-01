@@ -8,7 +8,7 @@ use App\Core\Settings;
 use App\Core\Throttle;
 
 /**
- * إعلانات صفحة الهوتسبوت: عروض الشبكة وإعلانات محلات المنطقة تظهر على صفحة الدخول عبر مكتبة الهوتسبوت.
+ * إعلانات صفحة Hot Spot: عروض الشبكة وإعلانات محلات المنطقة تظهر على صفحة الدخول عبر مكتبة Hot Spot.
  * لكل إعلان مدة عرض (من/إلى) وأجهزة MikroTik محددة اختيارياً، ويُحسب عدد مرات الظهور والضغط.
  */
 final class HotspotAds
@@ -85,7 +85,7 @@ final class HotspotAds
         return $n !== null && strlen($n) >= 5 ? $n : null;
     }
 
-    /** بيانات الإعلان كما تُرسل لصفحة الهوتسبوت */
+    /** بيانات الإعلان كما تُرسل لصفحة Hot Spot */
     public static function payload(array $ad): array
     {
         return [

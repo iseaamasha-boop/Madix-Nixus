@@ -23,6 +23,8 @@
       .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/[ىئی]/g, 'ي').replace(/ؤ/g, 'و').replace(/ک/g, 'ك')
       .replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 1632); })
       .replace(/[۰-۹]/g, function (d) { return String(d.charCodeAt(0) - 1776); })
+      // “Hot Spot” يُبحث عنها بالعربية أيضاً: “الهوتسبوت” و“هوتسبوت” و“hotspot” (مكتوبة بترميز \u فلا تمسّها Backup الإنجليزية)
+      .replace(/(ال)?هوت ?سبوت|hotspot/g, 'hot spot')
       .replace(/\s+/g, ' ').trim();
   }
 

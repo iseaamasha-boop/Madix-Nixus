@@ -10,8 +10,8 @@ use App\MikroTik\Gateway;
 use App\MikroTik\MikroTikException;
 
 /**
- * منطق واجهة الهوتسبوت: التحقق من الكرت/المشترك، ثم تجهيزه على جهاز MikroTik
- * وإعادة بيانات الدخول لصفحة الهوتسبوت لتكمل الدخول عبر جهاز MikroTik.
+ * منطق واجهة Hot Spot: التحقق من الكرت/المشترك، ثم تجهيزه على جهاز MikroTik
+ * وإعادة بيانات الدخول لصفحة Hot Spot لتكمل الدخول عبر جهاز MikroTik.
  */
 final class PortalService
 {
@@ -117,7 +117,7 @@ final class PortalService
     }
 
     /**
-     * مستخدم هوتسبوت محلي على جهاز MikroTik (أُنشئ يدوياً، غير موجود في النظام).
+     * مستخدم Hot Spot محلي على جهاز MikroTik (أُنشئ يدوياً، غير موجود في النظام).
      * يُفحص عبر واجهة API إن أمكن ليُعرض سبب الرفض بالعربية، ثم تُكمل الصفحة الدخول على جهاز MikroTik مباشرة.
      * محاولات المستخدم المحلي لا تُحسب محاولات خاطئة ولا تقفل الجهاز؛ أما الرمز غير الموجود في النظام ولا على الجهاز
      * فيُعامل كرقم كرت خاطئ كما كان (حماية الكروت من التخمين).
@@ -167,7 +167,7 @@ final class PortalService
 
     /**
      * البحث عن مستخدم محلي على جهاز MikroTik.
-     * @return array{state:string, user?:array} found: موجود · missing: غير موجود والهوتسبوت لا يستخدم RADIUS · unknown: تعذّر التحقق
+     * @return array{state:string, user?:array} found: موجود · missing: غير موجود و Hot Spot لا يستخدم RADIUS · unknown: تعذّر التحقق
      */
     private static function localUser(array $router, string $username): array
     {
@@ -176,7 +176,7 @@ final class PortalService
             $c = $gw->client();
             $row = $c->first('/ip/hotspot/user', ['name' => $username]);
             if ($row === null) {
-                // خوادم الهوتسبوت التي تتحقق عبر RADIUS: المستخدم قد يكون هناك، فيُترك القرار لجهاز MikroTik
+                // خوادم Hot Spot التي تتحقق عبر RADIUS: المستخدم قد يكون هناك، فيُترك القرار لجهاز MikroTik
                 $radius = false;
                 foreach ($c->print('/ip/hotspot/profile', [], ['name', 'use-radius']) as $p) {
                     if (($p['use-radius'] ?? 'false') === 'true') {
@@ -207,7 +207,7 @@ final class PortalService
         }
     }
 
-    /** معلومات المستخدم المحلي بنفس شكل معلومات الكرت لصفحة الهوتسبوت */
+    /** معلومات المستخدم المحلي بنفس شكل معلومات الكرت لصفحة Hot Spot */
     private static function localInfo(array $u): array
     {
         $up = $down = null;
@@ -311,7 +311,7 @@ final class PortalService
                 'created_at' => now(), 'router_id' => $router['id'], 'source' => 'portal', 'event' => 'check',
                 'login' => mb_substr($code, 0, 64), 'mac' => $mac, 'ip' => $ip, 'result' => 'reject', 'reason' => 'router_error', 'card_id' => $cardId,
             ]);
-            // تعذّر الوصول لجهاز MikroTik: صفحة الهوتسبوت تكمل بالبيانات الأصلية مباشرة
+            // تعذّر الوصول لجهاز MikroTik: صفحة Hot Spot تكمل بالبيانات الأصلية مباشرة
             return [
                 'ok' => true, 'username' => $card['username'], 'password' => $card['password'],
                 'type' => 'card', 'provisioned' => false, 'info' => self::cardInfo(DB::row('SELECT * FROM cards WHERE id = ?', [$cardId]), $cat),
@@ -393,7 +393,7 @@ final class PortalService
         ];
     }
 
-    /** معلومات الحالة لصفحة status في الهوتسبوت */
+    /** معلومات الحالة لصفحة status في Hot Spot */
     public static function status(string $key, string $username, ?string $macRaw): array
     {
         $router = self::routerByKey($key);
@@ -450,7 +450,7 @@ final class PortalService
         return ['ok' => true, 'type' => 'local', 'info' => self::localInfo($check['user'])];
     }
 
-    /** بيانات عامة لصفحة الهوتسبوت: الاسم والباقات والأسعار */
+    /** بيانات عامة لصفحة Hot Spot: الاسم والباقات والأسعار */
     public static function info(string $key): array
     {
         $router = self::routerByKey($key);

@@ -12,7 +12,7 @@ use App\Core\Response;
 use App\Services\CardMonitor;
 
 /**
- * متابعة الكروت: النشطة، والمنتهية (مع الحذف)، والمُدخلة خطأ في صفحة الهوتسبوت، والبحث عن كرت.
+ * متابعة الكروت: النشطة، والمنتهية (مع الحذف)، والمُدخلة خطأ في صفحة Hot Spot، والبحث عن كرت.
  */
 final class CardMonitorController extends Controller
 {

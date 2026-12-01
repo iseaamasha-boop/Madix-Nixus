@@ -6,7 +6,7 @@ declare(strict_types=1);
  *
  *   php tests/run.php                 كل المجموعات
  *   php tests/run.php Platform        مجموعة واحدة (أو أكثر: Platform,Hotspot)
- *   php tests/run.php --record        تسجيل عقد واجهات التطبيق والهوتسبوت من النسخة الحالية (tests/fixtures/contract.json)
+ *   php tests/run.php --record        تسجيل عقد واجهات التطبيق و Hot Spot من النسخة الحالية (tests/fixtures/contract.json)
  *   php tests/run.php --keep          إبقاء البيئة المؤقتة بعد الانتهاء (للفحص اليدوي)
  *
  * قاعدة البيانات: MNX_TEST_DB_HOST/PORT/USER/PASS (افتراضياً root عبر مقبس MariaDB المحلي).

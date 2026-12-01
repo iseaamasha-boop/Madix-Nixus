@@ -19,14 +19,14 @@ final class JobRunner
         'push_cards'         => 'رفع كروت إلى جهاز MikroTik',
         'remove_cards'       => 'حذف كروت من أجهزة MikroTik',
         'sync_cards'         => 'تحديث كروت على أجهزة MikroTik',
-        'import_router_users'=> 'استيراد مستخدمي هوتسبوت من جهاز MikroTik',
+        'import_router_users'=> 'استيراد مستخدمي Hot Spot من جهاز MikroTik',
         'import_ppp_secrets' => 'استيراد مشتركي PPP من جهاز MikroTik',
         'provision_subs'     => 'تطبيق مشتركين على أجهزة MikroTik',
-        'deploy_sdk'         => 'نشر ملفات ربط الهوتسبوت',
+        'deploy_sdk'         => 'نشر ملفات ربط Hot Spot',
         'profile_sync'       => 'مزامنة ملفات السرعة',
         'cookie_sync'        => 'تطبيق الكوكيز على أجهزة MikroTik',
-        'page_deploy'        => 'نشر صفحة الهوتسبوت',
-        'page_restore'       => 'استرجاع صفحة الهوتسبوت',
+        'page_deploy'        => 'نشر صفحة Hot Spot',
+        'page_restore'       => 'استرجاع صفحة Hot Spot',
     ];
 
     /** عمليات تلقائية تجري بصمت: لا تُسجَّل في سجل العمليات ولا تُرسل تنبيهاً عند انتهائها */
@@ -269,7 +269,7 @@ final class JobRunner
 
     /**
      * تطبيق الكوكيز على كل أجهزة MikroTik: payload = {enabled, clear}
-     * يحدّث ملفات السرعة الموجودة على كل جهاز (باقات الكروت وباقات الهوتسبوت)، ويحذف الكوكيز المحفوظة عند الإيقاف.
+     * يحدّث ملفات السرعة الموجودة على كل جهاز (باقات الكروت وباقات Hot Spot)، ويحذف الكوكيز المحفوظة عند الإيقاف.
      */
     private static function runCookieSync(array $p, array &$state, float $deadline, int &$errors): bool
     {
@@ -350,7 +350,7 @@ final class JobRunner
         return (int) $state['i'] >= $total;
     }
 
-    /** استيراد مستخدمي الهوتسبوت: payload = {router_id, map:{profile:category_id}, batch_name, skip_existing, retag} */
+    /** استيراد مستخدمي Hot Spot: payload = {router_id, map:{profile:category_id}, batch_name, skip_existing, retag} */
     private static function runImportRouterUsers(array $p, array &$state, float $deadline, int &$errors): bool
     {
         return RouterImport::stepHotspot($p, $state, $deadline, $errors);
@@ -363,7 +363,7 @@ final class JobRunner
     }
 
     /**
-     * نشر صفحة الهوتسبوت على كل جهاز: payload = {router_ids:[], mode:ready|custom, by} — نتيجة لكل جهاز، وفشل جهاز لا يوقف الباقي.
+     * نشر صفحة Hot Spot على كل جهاز: payload = {router_ids:[], mode:ready|custom, by} — نتيجة لكل جهاز، وفشل جهاز لا يوقف الباقي.
      * نشر الجهاز الواحد يُستأنف عبر الخطوات (state.ctx): الملفات تُنزَّل ملفاً ملفاً حتى مهلة الخطوة، فلا يطول طلب مهما كثرت الملفات.
      */
     private static function runPageDeploy(array $p, array &$state, float $deadline, int &$errors): bool
@@ -396,7 +396,7 @@ final class JobRunner
         return (int) $state['i'] >= count($routers);
     }
 
-    /** استرجاع صفحة الهوتسبوت السابقة: payload = {router_ids:[], by} */
+    /** استرجاع صفحة Hot Spot السابقة: payload = {router_ids:[], by} */
     private static function runPageRestore(array $p, array &$state, float $deadline, int &$errors): bool
     {
         return self::runEachRouter($p, $state, $deadline, $errors, static fn (array $r) => HotspotPageDeploy::restore($r, isset($p['by']) ? (int) $p['by'] : null));

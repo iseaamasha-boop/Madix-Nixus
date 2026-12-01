@@ -320,7 +320,7 @@ final class RouterConnect
             $steps['api'] = ['state' => 'done', 'detail' => trim(($router['identity'] ?: $router['name']) . ($router['version'] ? ' · RouterOS ' . $router['version'] : ''))];
         }
 
-        // 4) الهوتسبوت والكروت: نشر ملفات الصفحة، Walled Garden، وملفات سرعة الباقات
+        // 4) Hot Spot والكروت: نشر ملفات الصفحة، Walled Garden، وملفات سرعة الباقات
         if (!empty($state['ready_at'])) {
             $steps['cards'] = ['state' => 'done', 'detail' => $state['ready_detail'] ?? null];
         } elseif (!empty($state['api_at'])) {
@@ -352,7 +352,7 @@ final class RouterConnect
     }
 
     /**
-     * تجهيز الجهاز للكروت: خادم هوتسبوت موجود، ملفات ربط الصفحة، وملفات سرعة الباقات الفعّالة.
+     * تجهيز الجهاز للكروت: خادم Hot Spot موجود، ملفات ربط الصفحة، وملفات سرعة الباقات الفعّالة.
      * @return array{ok:bool, blocking:bool, detail:?string}
      */
     private static function prepareCards(array $router): array
@@ -362,7 +362,7 @@ final class RouterConnect
             $servers = $gw->hotspotServers();
             if (!$servers) {
                 $gw->close();
-                return ['ok' => false, 'blocking' => true, 'detail' => 'لا يوجد خادم هوتسبوت على الجهاز. أنشئه من Winbox (افتح IP ثم Hotspot ثم Hotspot Setup)، وتكتمل المتابعة تلقائياً.'];
+                return ['ok' => false, 'blocking' => true, 'detail' => 'لا يوجد خادم Hot Spot على الجهاز. أنشئه من Winbox (افتح IP ثم Hotspot ثم Hotspot Setup)، وتكتمل المتابعة تلقائياً.'];
             }
             $profiles = 0;
             foreach (DB::rows('SELECT * FROM categories WHERE is_active = 1 AND is_custom = 0') as $cat) {
@@ -377,7 +377,7 @@ final class RouterConnect
         if (!$deploy['ok']) {
             return ['ok' => false, 'blocking' => true, 'detail' => $deploy['message']];
         }
-        return ['ok' => true, 'blocking' => false, 'detail' => num(count($servers)) . ' خادم هوتسبوت · ' . num($profiles) . ' باقة كروت'];
+        return ['ok' => true, 'blocking' => false, 'detail' => num(count($servers)) . ' خادم Hot Spot · ' . num($profiles) . ' باقة كروت'];
     }
 
     /** إلغاء معالج جهاز (عند حذف الجهاز) */

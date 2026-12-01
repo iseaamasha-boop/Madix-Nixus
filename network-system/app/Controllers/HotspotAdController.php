@@ -12,7 +12,7 @@ use App\Core\Settings;
 use App\Services\HotspotAds;
 
 /**
- * إعلانات صفحة الهوتسبوت: صاحب الشبكة يضع عروضه وإعلانات محلات المنطقة على صفحة الدخول.
+ * إعلانات صفحة Hot Spot: صاحب الشبكة يضع عروضه وإعلانات محلات المنطقة على صفحة الدخول.
  */
 final class HotspotAdController extends Controller
 {
@@ -125,7 +125,7 @@ final class HotspotAdController extends Controller
             return $this->backWithErrors($request, ['image' => 'الصورة يجب أن تكون PNG أو JPG أو WEBP بحجم لا يتجاوز 2 ميغابايت.'], '/hotspot/ads/create');
         }
         $id = DB::insert('hotspot_ads', $data + ['image' => $image ?: null, 'created_by' => Auth::id(), 'created_at' => now()]);
-        Audit::log('hotspot.ads', 'إضافة إعلان على صفحة الهوتسبوت: ' . $data['title'], 'hotspot_ad', $id);
+        Audit::log('hotspot.ads', 'إضافة إعلان على صفحة Hot Spot: ' . $data['title'], 'hotspot_ad', $id);
         return $this->ok('تمت إضافة الإعلان.', '/hotspot/ads');
     }
 
@@ -143,14 +143,14 @@ final class HotspotAdController extends Controller
             $data['image'] = $image !== '' ? $image : null;
         }
         DB::update('hotspot_ads', $data + ['updated_at' => now()], 'id = ?', [$id]);
-        Audit::log('hotspot.ads', 'تعديل إعلان صفحة الهوتسبوت: ' . $data['title'], 'hotspot_ad', $id);
+        Audit::log('hotspot.ads', 'تعديل إعلان صفحة Hot Spot: ' . $data['title'], 'hotspot_ad', $id);
         return $this->ok('تم حفظ الإعلان.', '/hotspot/ads');
     }
 
-    /** ترتيب إعلانات صفحة الهوتسبوت بالسحب والإفلات */
+    /** ترتيب إعلانات صفحة Hot Spot بالسحب والإفلات */
     public function order(Request $request): Response
     {
-        return $this->saveOrder($request, 'hotspot_ads', 'hotspot.ads', 'إعادة ترتيب إعلانات صفحة الهوتسبوت');
+        return $this->saveOrder($request, 'hotspot_ads', 'hotspot.ads', 'إعادة ترتيب إعلانات صفحة Hot Spot');
     }
 
     public function toggle(Request $request, int $id): Response
@@ -159,7 +159,7 @@ final class HotspotAdController extends Controller
         $this->notFoundUnless($ad);
         $on = (int) $ad['is_active'] === 1 ? 0 : 1;
         DB::update('hotspot_ads', ['is_active' => $on, 'updated_at' => now()], 'id = ?', [$id]);
-        Audit::log('hotspot.ads', ($on ? 'تشغيل' : 'إيقاف') . ' إعلان صفحة الهوتسبوت: ' . $ad['title'], 'hotspot_ad', $id);
+        Audit::log('hotspot.ads', ($on ? 'تشغيل' : 'إيقاف') . ' إعلان صفحة Hot Spot: ' . $ad['title'], 'hotspot_ad', $id);
         $message = $on ? 'الإعلان يُعرض الآن.' : 'أُوقف الإعلان.';
         if ($request->wantsJson()) {
             // الاستجابة الفورية: حالة الإعلان الجديدة لشارة القائمة
@@ -175,7 +175,7 @@ final class HotspotAdController extends Controller
         $this->notFoundUnless($ad);
         DB::delete('hotspot_ads', 'id = ?', [$id]);
         HotspotAds::deleteImage($ad['image']);
-        Audit::log('hotspot.ads', 'حذف إعلان صفحة الهوتسبوت: ' . $ad['title'], 'hotspot_ad', $id);
+        Audit::log('hotspot.ads', 'حذف إعلان صفحة Hot Spot: ' . $ad['title'], 'hotspot_ad', $id);
         return $this->ok('تم حذف الإعلان.', '/hotspot/ads');
     }
 
@@ -184,7 +184,7 @@ final class HotspotAdController extends Controller
     {
         $d = $this->validate($request, ['interval' => 'required|int|between:3,60'], ['interval' => 'مدة عرض الإعلان']);
         Settings::set('hotspot.ads_interval', (string) (int) $d['interval']);
-        Audit::log('hotspot.ads', 'مدة عرض إعلانات صفحة الهوتسبوت: ' . (int) $d['interval'] . ' ثانية', 'settings');
+        Audit::log('hotspot.ads', 'مدة عرض إعلانات صفحة Hot Spot: ' . (int) $d['interval'] . ' ثانية', 'settings');
         return $this->ok('تم الحفظ.', '/hotspot/ads');
     }
 }

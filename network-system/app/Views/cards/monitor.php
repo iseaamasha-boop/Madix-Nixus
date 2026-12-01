@@ -110,7 +110,7 @@ $device = static function (?string $host, ?string $mac, ?string $ip): string {
     <div>
       <div class="notice-title">لا يوجد كرت بهذا الرقم: <span class="mono"><?= e($find) ?></span></div>
       <?php if ($findWrong > 0): ?>
-        <div class="text-sm">أُدخل هذا الرقم خطأ <?= e(ar_plural($findWrong, 'مرة واحدة', 'مرتين', 'مرات', 'مرة')) ?> في صفحة الهوتسبوت. <a href="<?= e(url('/cards/monitor', ['tab' => 'wrong', 'q' => $find])) ?>">عرض المحاولات</a></div>
+        <div class="text-sm">أُدخل هذا الرقم خطأ <?= e(ar_plural($findWrong, 'مرة واحدة', 'مرتين', 'مرات', 'مرة')) ?> في صفحة Hot Spot. <a href="<?= e(url('/cards/monitor', ['tab' => 'wrong', 'q' => $find])) ?>">عرض المحاولات</a></div>
       <?php endif; ?>
     </div>
   </div>

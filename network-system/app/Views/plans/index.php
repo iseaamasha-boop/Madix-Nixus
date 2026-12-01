@@ -3,7 +3,7 @@
 use App\Services\Units;
 
 $v->title = 'باقات الاشتراك';
-$v->subtitle = 'باقات الاشتراك الشهري (PPPoE والهوتسبوت)';
+$v->subtitle = 'باقات الاشتراك الشهري (PPPoE و Hot Spot)';
 if (can('plans.manage')) {
     $v->actions = '<a class="btn btn-primary" href="' . e(url('/plans/create')) . '">' . icon('plus') . 'باقة اشتراك جديدة</a>';
 }
@@ -32,7 +32,7 @@ if (can('plans.manage')) {
               </div>
             </div>
           </td>
-          <td><span class="badge <?= $p['service'] === 'ppp' ? 'badge-primary' : 'badge-info' ?>"><?= $p['service'] === 'ppp' ? 'PPPoE' : 'هوتسبوت' ?></span></td>
+          <td><span class="badge <?= $p['service'] === 'ppp' ? 'badge-primary' : 'badge-info' ?>"><?= $p['service'] === 'ppp' ? 'PPPoE' : 'Hot Spot' ?></span></td>
           <td class="nowrap"<?php if (can('plans.manage')): ?> data-edit="<?= e(url('/plans/' . $p['id'] . '/inline')) ?>" data-field="price" data-value="<?= e((string) $p['price']) ?>" data-type="decimal"<?php endif; ?>><?= e(money($p['price'])) ?></td>
           <td class="nowrap"><?= e(num($p['duration_days'])) ?> يوم</td>
           <td class="nowrap"><?= e(Units::describeRate($p)) ?></td>

@@ -26,7 +26,7 @@ $service = (string) $val('service', 'ppp');
               <label>نوع الخدمة</label>
               <div class="segmented">
                 <label><input type="radio" name="service" value="ppp"<?= checked($service === 'ppp') ?><?= $isEdit && $subscribers > 0 && $service !== 'ppp' ? ' disabled' : '' ?>><span>PPPoE</span></label>
-                <label><input type="radio" name="service" value="hotspot"<?= checked($service === 'hotspot') ?><?= $isEdit && $subscribers > 0 && $service !== 'hotspot' ? ' disabled' : '' ?>><span>هوتسبوت</span></label>
+                <label><input type="radio" name="service" value="hotspot"<?= checked($service === 'hotspot') ?><?= $isEdit && $subscribers > 0 && $service !== 'hotspot' ? ' disabled' : '' ?>><span>Hot Spot</span></label>
               </div>
               <?= error_html('service') ?>
             </div>

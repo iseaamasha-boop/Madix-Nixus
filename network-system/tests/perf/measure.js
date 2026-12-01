@@ -37,7 +37,7 @@ const PAGES = [
   { key: 'routers', name: 'أجهزة MikroTik', path: T + '/routers', ctx: 'net' },
   { key: 'map', name: 'الخريطة', path: T + '/map', ctx: 'net' },
   { key: 'reports', name: 'التقارير', path: T + '/reports', ctx: 'net' },
-  { key: 'hotspot', name: 'ربط الهوتسبوت', path: T + '/hotspot', ctx: 'net' },
+  { key: 'hotspot', name: 'ربط Hot Spot', path: T + '/hotspot', ctx: 'net' },
   { key: 'admin', name: 'لوحة المسؤول', path: '/admin', ctx: 'admin' },
   { key: 'landing', name: 'صفحة الهبوط', path: '/', ctx: 'guest' },
 ];
@@ -286,10 +286,10 @@ async function lighthouseRun(url, cookie) {
       + (row.lh ? ' lh=' + JSON.stringify(row.lh) : '') + (row.errors.length ? ' ERR=' + row.errors.length : '') + '\n');
   }
 
-  // واجهات صفحة الهوتسبوت على أجهزة MikroTik (تُستدعى من login.html على الجهاز)
-  const hs = { key: 'hotspot-api', name: 'واجهة صفحة الهوتسبوت' };
+  // واجهات صفحة Hot Spot على أجهزة MikroTik (تُستدعى من login.html على الجهاز)
+  const hs = { key: 'hotspot-api', name: 'واجهة صفحة Hot Spot' };
   try {
-    // مفتاح جهاز MikroTik (--hotspot-key) أو أول مفتاح يظهر في صفحة ربط الهوتسبوت
+    // مفتاح جهاز MikroTik (--hotspot-key) أو أول مفتاح يظهر في صفحة ربط Hot Spot
     let key = args['hotspot-key'] || '';
     if (!key) {
       const html = await (await ctxs.net.request.get(BASE + T + '/hotspot')).text();

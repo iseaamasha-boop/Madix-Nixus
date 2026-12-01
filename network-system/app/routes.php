@@ -52,7 +52,7 @@ return static function (Router $r): void {
     $public = ['auth' => false, 'csrf' => false, 'cors' => true];
 
     // ------------------------------------------------------------------
-    // الواجهات العامة (صفحة الهوتسبوت، أحداث جهاز MikroTik، المهمة المجدولة)
+    // الواجهات العامة (صفحة Hot Spot، أحداث جهاز MikroTik، المهمة المجدولة)
     // ------------------------------------------------------------------
     $r->post('/api/hotspot/login', [ApiController::class, 'hotspotLogin'], $public);
     $r->get('/api/hotspot/status', [ApiController::class, 'hotspotStatus'], $public);
@@ -62,12 +62,12 @@ return static function (Router $r): void {
     $r->get('/api/router/event', [ApiController::class, 'routerEvent'], $public);
     $r->get('/hotspot/sdk/config/{key:[a-f0-9]{32}}.js', [ApiController::class, 'sdkConfig'], $public);
     $r->get('/hotspot/sdk/sohaibnet.js', [ApiController::class, 'sdkFile'], $public);
-    // المكتبة نفسها باسم الشبكة (galaxy.js)، وملفات صفحة الهوتسبوت التي ينزّلها جهاز MikroTik بمفتاحه
+    // المكتبة نفسها باسم الشبكة (galaxy.js)، وملفات صفحة Hot Spot التي ينزّلها جهاز MikroTik بمفتاحه
     $r->get('/hotspot/sdk/{name:[a-z0-9][a-z0-9-]{1,45}}.js', [ApiController::class, 'sdkNamed'], $public);
     $r->get('/hotspot/page/files/{key:[a-f0-9]{32}}/{file:[a-z0-9][a-z0-9.-]{0,60}}', [\App\Controllers\HotspotPageController::class, 'file'], ['auth' => false, 'csrf' => false]);
     // نقرة شاشة التحديد من داخل الإطار المعزول (برمز سري لمرة واحدة، بلا جلسة)
     $r->get('/hotspot/page/pick/{token:[a-f0-9]{32}}', [\App\Controllers\HotspotPageController::class, 'pick'], ['auth' => false, 'csrf' => false]);
-    // المعاينة الكاملة لصفحات الهوتسبوت: روابطها وتحويلاتها تصل هنا فيرد 204 ويبقى الإطار على الصفحة (بلا جلسة ولا أثر)
+    // المعاينة الكاملة لصفحات Hot Spot: روابطها وتحويلاتها تصل هنا فيرد 204 ويبقى الإطار على الصفحة (بلا جلسة ولا أثر)
     $r->get('/hotspot/page/stay', [\App\Controllers\HotspotPageController::class, 'stay'], ['auth' => false, 'csrf' => false]);
     $r->get('/hotspot/page/stay/{rest:.+}', [\App\Controllers\HotspotPageController::class, 'stay'], ['auth' => false, 'csrf' => false]);
     // سكربت ربط جهاز MikroTik يجلبه الجهاز بنفسه (رمز سري صالح 24 ساعة)
@@ -345,7 +345,7 @@ return static function (Router $r): void {
     $r->get('/cards/import/{token:[a-f0-9]{24}}', [CardController::class, 'importPreview'], ['perm' => 'cards.import']);
     $r->post('/cards/import/{token:[a-f0-9]{24}}', [CardController::class, 'importCommit'], ['perm' => 'cards.import']);
     $r->post('/cards/bulk', [CardController::class, 'bulk'], ['perm' => 'cards.view']);
-    // متابعة الكروت: النشطة، والمنتهية، والمُدخلة خطأ في الهوتسبوت
+    // متابعة الكروت: النشطة، والمنتهية، والمُدخلة خطأ في Hot Spot
     $r->get('/cards/accounts', [CardAccountController::class, 'index'], ['perm' => 'cards.accounts']);
     $r->get('/cards/accounts/create', [CardAccountController::class, 'create'], ['perm' => 'cards.accounts']);
     $r->post('/cards/accounts', [CardAccountController::class, 'store'], ['perm' => 'cards.accounts']);
@@ -435,13 +435,13 @@ return static function (Router $r): void {
     $r->post('/distributors/{id}/payment', [DistributorController::class, 'payment'], ['perm' => 'distributors.payments']);
 
     // ------------------------------------------------------------------
-    // ربط الهوتسبوت
+    // ربط Hot Spot
     // ------------------------------------------------------------------
     $r->get('/hotspot', [HotspotController::class, 'index'], ['perm' => 'hotspot.manage']);
     $r->post('/hotspot/deploy', [HotspotController::class, 'deploy'], ['perm' => 'hotspot.manage']);
     $r->get('/hotspot/download/{id}', [HotspotController::class, 'download'], ['perm' => 'hotspot.manage']);
     $r->get('/hotspot/log', [HotspotController::class, 'log'], ['perm' => 'hotspot.log']);
-    // صفحة الهوتسبوت على أجهزة MikroTik: «صفحة جاهزة» و«اربط صفحتي» والنشر والاسترجاع
+    // صفحة Hot Spot على أجهزة MikroTik: «صفحة جاهزة» و«اربط صفحتي» والنشر والاسترجاع
     $page = ['perm' => 'hotspot.manage'];
     $r->get('/hotspot/page', [\App\Controllers\HotspotPageController::class, 'index'], $page);
     $r->post('/hotspot/page/ready', [\App\Controllers\HotspotPageController::class, 'saveReady'], $page);

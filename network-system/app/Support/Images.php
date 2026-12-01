@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace App\Support;
 
-/** نسخ WebP للصور المرفوعة: أصغر للمتصفح، والأصل يبقى كما هو لما يحتاجه (صفحات الهوتسبوت، الطباعة، التطبيقات القديمة) */
+/** نسخ WebP للصور المرفوعة: أصغر للمتصفح، والأصل يبقى كما هو لما يحتاجه (صفحات Hot Spot، الطباعة، التطبيقات القديمة) */
 final class Images
 {
     public static function webp(string $src, string $dst, int $quality = 82): bool

@@ -12,7 +12,7 @@ $steps = array_filter([
     'fetched' => ['استلام الجهاز لإعدادات الربط', 'cloud-download'],
     'tunnel'  => $tunnel ? ['النفق الآمن متصل', 'waypoints'] : null,
     'api'     => ['الجهاز متصل بالنظام', 'router'],
-    'cards'   => ['الكروت جاهزة (الهوتسبوت وملفات السرعة)', 'ticket'],
+    'cards'   => ['الكروت جاهزة (Hot Spot وملفات السرعة)', 'ticket'],
 ]);
 ?>
 <ol class="wizard-steps" aria-label="خطوات الربط">
@@ -55,7 +55,7 @@ $steps = array_filter([
           <a class="btn btn-primary" href="<?= e(url('/routers/' . $rid)) ?>"><?= icon('router') ?>فتح الجهاز</a>
           <?php if (can('cards.generate')): ?><a class="btn" href="<?= e(url('/cards/generate')) ?>"><?= icon('wand-sparkles') ?>توليد كروت</a><?php endif; ?>
           <?php if (can('cards.accounts')): ?><a class="btn" href="<?= e(url('/cards/accounts/create')) ?>"><?= icon('user-plus') ?>حساب خاص</a><?php endif; ?>
-          <?php if (can('hotspot.manage')): ?><a class="btn" href="<?= e(url('/hotspot')) ?>"><?= icon('wifi') ?>ربط صفحة الهوتسبوت</a><?php endif; ?>
+          <?php if (can('hotspot.manage')): ?><a class="btn" href="<?= e(url('/hotspot')) ?>"><?= icon('wifi') ?>ربط صفحة Hot Spot</a><?php endif; ?>
         </div>
       </div>
     </div>

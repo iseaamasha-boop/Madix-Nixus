@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
   KEY idx_audit_entity (entity_type, entity_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- تقييد المحاولات (دخول اللوحة، واجهة الهوتسبوت)
+-- تقييد المحاولات (دخول اللوحة، واجهة Hot Spot)
 CREATE TABLE IF NOT EXISTS throttle (
   `key`         VARCHAR(160) NOT NULL,
   attempts      INT UNSIGNED NOT NULL DEFAULT 0,
@@ -588,7 +588,7 @@ CREATE TABLE IF NOT EXISTS subscriber_transactions (
   CONSTRAINT fk_st_employee   FOREIGN KEY (employee_id)   REFERENCES employees (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- وجود مشترك الهوتسبوت/PPP على كل راوتر وعدّاداته هناك
+-- وجود مشترك Hot Spot/PPP على كل راوتر وعدّاداته هناك
 CREATE TABLE IF NOT EXISTS subscriber_routers (
   subscriber_id    INT UNSIGNED NOT NULL,
   router_id        INT UNSIGNED NOT NULL,
@@ -1106,7 +1106,7 @@ CREATE TABLE IF NOT EXISTS cable_checks (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------------
--- إعلانات صفحة الهوتسبوت: عروض الشبكة وإعلانات محلات المنطقة على صفحة الدخول
+-- إعلانات صفحة Hot Spot: عروض الشبكة وإعلانات محلات المنطقة على صفحة الدخول
 -- routers: أرقام أجهزة MikroTik مفصولة بفواصل (فارغ = كل الأجهزة)
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS hotspot_ads (
@@ -1247,7 +1247,7 @@ CREATE TABLE IF NOT EXISTS hotspot_page_deploys (
   CONSTRAINT fk_hpd_router FOREIGN KEY (router_id) REFERENCES routers (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- «صفحتي» مجلداً كاملاً: كل ملفات مجلد الهوتسبوت غير login.html (في hotspot_pages.original)، بمسارها داخل المجلد
+-- «صفحتي» مجلداً كاملاً: كل ملفات مجلد Hot Spot غير login.html (في hotspot_pages.original)، بمسارها داخل المجلد
 CREATE TABLE IF NOT EXISTS hotspot_page_files (
   id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
   path        VARCHAR(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,

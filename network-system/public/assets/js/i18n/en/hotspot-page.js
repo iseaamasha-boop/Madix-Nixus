@@ -276,7 +276,6 @@
   var frame = $('[data-hp-frame]');
   if (form && frame) {
     var page = 'login', timer = null, seq = 0;
-    var bg = $('[data-hp-bg]', form);
     var any = $('[data-hp-color-any]', form);
 
     var refresh = function () {
@@ -300,8 +299,10 @@
       soon();
     });
     form.addEventListener('change', function (e) {
-      if (e.target.name === 'template' && bg) { bg.hidden = e.target.value !== 'photo'; }
-      if (e.target.name === 'color' && any) { any.value = e.target.value; }
+      if (e.target.name === 'color' && any && e.target.value !== 'auto') { any.value = e.target.value; }
+      // Payment button and Cards: Fields Shown مع Enable Every منهما
+      var part = e.target.getAttribute && e.target.getAttribute('data-hp-toggle');
+      if (part) { $$('[data-hp-part="' + part + '"]', form).forEach(function (x) { x.hidden = !e.target.checked; }); }
       soon();
     });
     $$('[data-hp-pages] [data-page]').forEach(function (b) {

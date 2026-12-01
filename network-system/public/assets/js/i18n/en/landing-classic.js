@@ -21,7 +21,7 @@
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var fine = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-  // إضاءة تتبع المؤشر فوق البطاقات (الحاسوب only)
+  // إضاءة تتبع المؤشر فوق Cards (الحاسوب only)
   if (fine) {
     document.addEventListener('pointermove', function (e) {
       var card = e.target.closest && e.target.closest('.lp-spot');

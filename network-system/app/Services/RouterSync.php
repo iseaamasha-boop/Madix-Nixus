@@ -79,7 +79,7 @@ final class RouterSync
             $ppp = SessionTracker::sync((int) $router['id'], 'ppp', $pppRows);
             $stats['sessions'] = ['hotspot' => $hs, 'ppp' => $ppp];
 
-            // استهلاك الكروت من عدّادات مستخدمي الهوتسبوت
+            // استهلاك الكروت من عدّادات مستخدمي Hot Spot
             $changedCards = self::syncHotspotUsers($gw, $router);
             $update['users_synced_at'] = now();
             $stats['cards_changed'] = count($changedCards);
@@ -171,7 +171,7 @@ final class RouterSync
     }
 
     /**
-     * قراءة عدّادات مستخدمي الهوتسبوت المُدارة من النظام وتحديث استهلاك الكروت.
+     * قراءة عدّادات مستخدمي Hot Spot المُدارة من النظام وتحديث استهلاك الكروت.
      * @return int[] الكروت التي تغيّر استهلاكها
      */
     public static function syncHotspotUsers(Gateway $gw, array $router): array
@@ -268,7 +268,7 @@ final class RouterSync
             CardUsage::recompute($changed);
         }
 
-        // مشتركو الهوتسبوت
+        // مشتركو Hot Spot
         if ($subUsers) {
             $ids = array_keys($subUsers);
             $valid = array_flip(array_map('intval', DB::column('SELECT id FROM subscribers WHERE id IN (' . DB::in($ids) . ')', $ids)));

@@ -18,7 +18,7 @@ final class RouterTasks
         'card_remove'    => 'حذف كرت',
         'card_disable'   => 'إيقاف/تفعيل كرت',
         'card_set'       => 'تعديل كرت',
-        'hs_disconnect'  => 'فصل مستخدم هوتسبوت',
+        'hs_disconnect'  => 'فصل مستخدم Hot Spot',
         'sub_provision'  => 'تطبيق مشترك',
         'sub_remove'     => 'حذف مشترك',
         'ppp_disconnect' => 'فصل مشترك PPP',
@@ -194,7 +194,7 @@ final class RouterTasks
                 }
                 break;
             case 'profile_remove':
-                // ملف سرعة لم يعد مستخدماً (حساب خاص محذوف، أو تحديد سرعة مرفوع): يُحذف فقط إن لم يبق مستخدم هوتسبوت عليه
+                // ملف سرعة لم يعد مستخدماً (حساب خاص محذوف، أو تحديد سرعة مرفوع): يُحذف فقط إن لم يبق مستخدم Hot Spot عليه
                 $name = (string) ($p['name'] ?? '');
                 if (preg_match('/^sn-(c\d+|[cp]\d+-cap-[0-9A-Za-z]+-[0-9A-Za-z]+)$/', $name) && !$gw->client()->print('/ip/hotspot/user', ['profile' => $name], ['.id'])) {
                     $gw->removeHotspotProfile($name);

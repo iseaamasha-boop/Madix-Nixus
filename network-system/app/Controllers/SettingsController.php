@@ -95,7 +95,7 @@ final class SettingsController extends Controller
         }
         $fields = self::SECTIONS[$section];
         if (\App\Core\Platform::enabled()) {
-            // في المنصة يحدد المسؤول الرابط العام لكل حساب (صفحة الهوتسبوت وأجهزة MikroTik وتيليجرام تعتمد عليه)
+            // في المنصة يحدد المسؤول الرابط العام لكل حساب (صفحة Hot Spot وأجهزة MikroTik وتيليجرام تعتمد عليه)
             unset($fields['general.panel_url']);
         }
         $input = $this->settingsInput($request, $fields, function ($v) use ($request, $section) {
@@ -156,7 +156,7 @@ final class SettingsController extends Controller
             return null;
         }
         @chmod($dir . '/' . $name, 0644);
-        // نسخة WebP بجانبها للعرض في المتصفح (الأصل يبقى للهوتسبوت والطباعة)
+        // نسخة WebP بجانبها للعرض في المتصفح (الأصل يبقى لـ Hot Spot والطباعة)
         if ($types[$info[2]] !== 'webp') {
             \App\Support\Images::webp($dir . '/' . $name, $dir . '/' . preg_replace('/\.(png|jpg)$/', '.webp', $name));
         }

@@ -170,7 +170,7 @@ final class Tenant
         if (str_starts_with($path, '/api/app/')) {
             return !preg_match('#^/api/app/v\d+/(login|logout)$#', $path);
         }
-        // واجهات الهوتسبوت وأحداث الأجهزة وبوت تيليجرام تبقى تعمل ليستمر تشغيل الشبكة
+        // واجهات Hot Spot وأحداث الأجهزة وبوت تيليجرام تبقى تعمل ليستمر تشغيل الشبكة
         return !(Kernel::isStateless($path) || str_starts_with($path, '/telegram/'));
     }
 

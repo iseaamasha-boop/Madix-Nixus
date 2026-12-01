@@ -28,7 +28,7 @@ final class Settings
         'cards.password_length'       => '4',
         'cards.charset'               => 'digits',
         'cards.remove_ended'          => '1',
-        // الهوتسبوت
+        // Hot Spot
         'hotspot.code_case'           => 'none',
         'hotspot.fail_limit'          => '8',
         'hotspot.fail_window'         => '10',
@@ -195,7 +195,7 @@ final class Settings
         return $name !== '' ? $name : 'MADIX NEXUS';
     }
 
-    /** رابط اللوحة العام الذي تستخدمه أجهزة MikroTik وصفحات الهوتسبوت */
+    /** رابط اللوحة العام الذي تستخدمه أجهزة MikroTik وصفحات Hot Spot */
     public static function panelUrl(): string
     {
         $url = trim((string) self::get('general.panel_url', ''));

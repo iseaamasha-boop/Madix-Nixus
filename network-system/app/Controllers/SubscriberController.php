@@ -187,7 +187,7 @@ final class SubscriberController extends Controller
         ) as $s) {
             $rows[] = [
                 (int) $s['id'], $s['full_name'], $s['phone'] ?? '', $s['username'], $showPass ? $s['password'] : '',
-                $s['plan_name'], $s['service'] === 'ppp' ? 'PPPoE' : 'هوتسبوت', $s['area_name'] ?? '', $s['router_name'] ?? '',
+                $s['plan_name'], $s['service'] === 'ppp' ? 'PPPoE' : 'Hot Spot', $s['area_name'] ?? '', $s['router_name'] ?? '',
                 $s['status'] === 'suspended' ? 'موقوف' : 'فعّال', $s['expires_at'] ?? '', (float) $s['balance'],
                 $s['static_ip'] ?? '', $s['bound_mac'] ?? '', $s['address'] ?? '', $s['created_at'],
             ];

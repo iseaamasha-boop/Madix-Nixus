@@ -1,7 +1,7 @@
 <?php
 /**
- * تبويب «الهوتسبوت» في صفحة جهاز MikroTik: صفحة الدخول المنشورة على الجهاز ونشرها واسترجاعها،
- * ملفات مجلد الصفحة على الجهاز، وخوادم الهوتسبوت وملفات تعريفها.
+ * تبويب «Hot Spot» في صفحة جهاز MikroTik: صفحة الدخول المنشورة على الجهاز ونشرها واسترجاعها،
+ * ملفات مجلد الصفحة على الجهاز، وخوادم Hot Spot وملفات تعريفها.
  * @var App\Core\View $v @var array $router @var array $servers @var array $profiles @var array $files
  */
 use App\Services\HotspotBundle;
@@ -14,7 +14,7 @@ $byName = [];
 foreach ($profiles as $p) {
     $byName[(string) ($p['name'] ?? '')] = $p;
 }
-// المجلدات التي تخدم منها خوادم الهوتسبوت فعلاً
+// المجلدات التي تخدم منها خوادم Hot Spot فعلاً
 $dirs = [];
 foreach ($servers as $s) {
     $p = $byName[(string) ($s['profile'] ?? 'default')] ?? null;
@@ -80,8 +80,8 @@ $deployForm = static function (string $mode, string $label, string $iconName, st
 ?>
 <div class="panel-body router-hs">
   <div class="stats router-hs-stats">
-    <div class="stat"><div class="stat-icon"><?= icon('wifi') ?></div><div class="stat-body"><div class="stat-label">خوادم الهوتسبوت</div><div class="stat-value"><?= num(count($servers)) ?></div><div class="stat-meta"><?= e(implode('، ', array_slice(array_filter(array_map(static fn (array $s): string => (string) ($s['interface'] ?? ''), $servers)), 0, 3))) ?: '—' ?></div></div></div>
-    <div class="stat"><div class="stat-icon is-success"><?= icon('activity') ?></div><div class="stat-body"><div class="stat-label">متصلو الهوتسبوت</div><div class="stat-value"><?= num((int) $router['active_hotspot']) ?></div><div class="stat-meta"><a href="<?= e(url('/routers/' . $rid, ['tab' => 'active'])) ?>">المتصلون</a></div></div></div>
+    <div class="stat"><div class="stat-icon"><?= icon('wifi') ?></div><div class="stat-body"><div class="stat-label">خوادم Hot Spot</div><div class="stat-value"><?= num(count($servers)) ?></div><div class="stat-meta"><?= e(implode('، ', array_slice(array_filter(array_map(static fn (array $s): string => (string) ($s['interface'] ?? ''), $servers)), 0, 3))) ?: '—' ?></div></div></div>
+    <div class="stat"><div class="stat-icon is-success"><?= icon('activity') ?></div><div class="stat-body"><div class="stat-label">متصلو Hot Spot</div><div class="stat-value"><?= num((int) $router['active_hotspot']) ?></div><div class="stat-meta"><a href="<?= e(url('/routers/' . $rid, ['tab' => 'active'])) ?>">المتصلون</a></div></div></div>
     <div class="stat"><div class="stat-icon is-info"><?= icon('folder') ?></div><div class="stat-body"><div class="stat-label">مجلد الصفحة</div><div class="stat-value router-hs-dir mono" dir="ltr"><?= e($dir !== '' ? $dir : '—') ?></div><div class="stat-meta">الملفات: <?= num(count($inDir)) ?> · <?= e(fmt_bytes($bytesInDir)) ?></div></div></div>
     <div class="stat"><div class="stat-icon is-violet"><?= icon('layout-template') ?></div><div class="stat-body"><div class="stat-label">صفحة الدخول</div><div class="stat-value router-hs-mode"><?= $active ? e($modeLabel[$active['mode']] ?? '') : 'صفحة الجهاز' ?></div><div class="stat-meta"><?= $active ? e(time_ago((string) $active['created_at'])) : '—' ?></div></div></div>
   </div>
@@ -96,7 +96,7 @@ $deployForm = static function (string $mode, string $label, string $iconName, st
             <?php if ($hasCustom): ?><?= $deployForm('custom', 'نشر صفحتي', 'cloud-upload', 'btn-primary', 'نشر صفحتي على ' . $router['name'] . '؟') ?><?php endif; ?>
             <?= $deployForm('ready', 'نشر الصفحة الجاهزة', 'layout-template', $hasCustom ? '' : 'btn-primary', 'نشر الصفحة الجاهزة على ' . $router['name'] . '؟') ?>
             <?php if ($active): ?>
-            <form method="post" action="<?= e(url('/hotspot/page/restore')) ?>" data-confirm="إرجاع صفحة الهوتسبوت السابقة على <?= e($router['name']) ?>؟"><?= csrf_field() ?><input type="hidden" name="routers[]" value="<?= $rid ?>"><button class="btn btn-sm"><?= icon('undo-2') ?>استرجاع</button></form>
+            <form method="post" action="<?= e(url('/hotspot/page/restore')) ?>" data-confirm="إرجاع صفحة Hot Spot السابقة على <?= e($router['name']) ?>؟"><?= csrf_field() ?><input type="hidden" name="routers[]" value="<?= $rid ?>"><button class="btn btn-sm"><?= icon('undo-2') ?>استرجاع</button></form>
             <?php endif; ?>
             <a class="btn btn-sm btn-ghost" href="<?= e(url('/hotspot/page')) ?>"><?= icon('pencil') ?>تعديل الصفحة</a>
           </div>
@@ -150,14 +150,14 @@ $deployForm = static function (string $mode, string $label, string $iconName, st
           </table>
         </div>
         <?php else: ?>
-        <div class="empty"><?= icon('folder') ?><div><?= $dir === '' ? 'لا يوجد خادم هوتسبوت' : 'لا توجد ملفات' ?></div></div>
+        <div class="empty"><?= icon('folder') ?><div><?= $dir === '' ? 'لا يوجد خادم Hot Spot' : 'لا توجد ملفات' ?></div></div>
         <?php endif; ?>
       </div>
     </div>
 
     <div class="stack">
       <div class="panel">
-        <div class="panel-head"><h3><?= icon('server') ?>خوادم الهوتسبوت</h3></div>
+        <div class="panel-head"><h3><?= icon('server') ?>خوادم Hot Spot</h3></div>
         <?php if ($servers): ?>
         <ul class="router-hs-list">
           <?php foreach ($servers as $s): $p = $byName[(string) ($s['profile'] ?? 'default')] ?? []; $off = ($s['disabled'] ?? 'false') === 'true'; ?>
@@ -169,7 +169,7 @@ $deployForm = static function (string $mode, string $label, string $iconName, st
           <?php endforeach; ?>
         </ul>
         <?php else: ?>
-        <div class="empty"><?= icon('wifi-off') ?><div>لا يوجد خادم هوتسبوت</div></div>
+        <div class="empty"><?= icon('wifi-off') ?><div>لا يوجد خادم Hot Spot</div></div>
         <?php endif; ?>
       </div>
     </div>

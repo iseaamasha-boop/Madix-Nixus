@@ -7,7 +7,7 @@ use App\Core\Auth;
 use App\Core\DB;
 
 /**
- * متابعة الكروت: النشطة، والمنتهية، والأرقام المُدخلة خطأ في صفحة الهوتسبوت، والبحث عن كرت وتفاصيله.
+ * متابعة الكروت: النشطة، والمنتهية، والأرقام المُدخلة خطأ في صفحة Hot Spot، والبحث عن كرت وتفاصيله.
  */
 final class CardMonitor
 {
@@ -121,7 +121,7 @@ final class CardMonitor
         return [implode(' AND ', $where), $params];
     }
 
-    /** محاولات صفحة الهوتسبوت برقم كرت غير موجود أو بكلمة مرور خاطئة */
+    /** محاولات صفحة Hot Spot برقم كرت غير موجود أو بكلمة مرور خاطئة */
     public static function wrongWhere(array $f): array
     {
         $where = ["l.source = 'portal'", "l.result = 'reject'", "l.reason IN ('not_found','wrong_password')", 'l.subscriber_id IS NULL'];
@@ -266,7 +266,7 @@ final class CardMonitor
         if ($q === '' || mb_strlen($q) > 64) {
             return [];
         }
-        // المطابقة التامة كما تُدخل في صفحة الهوتسبوت (مع إعداد حالة الأحرف)
+        // المطابقة التامة كما تُدخل في صفحة Hot Spot (مع إعداد حالة الأحرف)
         foreach (array_unique([preg_replace('/\s+/', '', $q), PortalService::normalizeCode($q)]) as $exact) {
             $owner = LoginRegistry::owner((string) $exact);
             if ($owner && in_array($owner[0], ['card', 'card_short'], true)) {

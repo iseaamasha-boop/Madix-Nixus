@@ -1,11 +1,11 @@
 <?php
 /**
- * إعلانات صفحة الهوتسبوت.
+ * إعلانات صفحة Hot Spot.
  * @var App\Core\View $v @var array $ads @var array $routers @var int $interval @var array $pageAds
  */
 use App\Services\HotspotAds;
 
-$v->title = 'إعلانات صفحة الهوتسبوت';
+$v->title = 'إعلانات صفحة Hot Spot';
 $v->subtitle = 'عروض الشبكة وإعلانات محلات المنطقة على صفحة الدخول';
 $v->actions = '<a class="btn btn-primary" href="' . e(url('/hotspot/ads/create')) . '">' . icon('plus') . 'إعلان جديد</a>';
 $today = date('Y-m-d');

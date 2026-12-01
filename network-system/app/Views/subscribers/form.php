@@ -67,7 +67,7 @@ $showPass = !$isEdit || can('subscribers.passwords');
               <label for="plan_id">الباقة <span class="req">*</span></label>
               <select class="input" id="plan_id" name="plan_id" required>
                 <?php foreach ($plans as $p): ?>
-                  <option value="<?= (int) $p['id'] ?>" data-price="<?= e((string) (float) $p['price']) ?>"<?= selected((string) $planId, (string) $p['id']) ?>><?= e($p['name']) ?> · <?= $p['service'] === 'ppp' ? 'PPPoE' : 'هوتسبوت' ?> · <?= e(money($p['price'])) ?> / <?= e(num($p['duration_days'])) ?> يوم</option>
+                  <option value="<?= (int) $p['id'] ?>" data-price="<?= e((string) (float) $p['price']) ?>"<?= selected((string) $planId, (string) $p['id']) ?>><?= e($p['name']) ?> · <?= $p['service'] === 'ppp' ? 'PPPoE' : 'Hot Spot' ?> · <?= e(money($p['price'])) ?> / <?= e(num($p['duration_days'])) ?> يوم</option>
                 <?php endforeach; ?>
               </select>
               <?= error_html('plan_id') ?>

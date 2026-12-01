@@ -9,7 +9,7 @@ use App\Core\Response;
 use App\Core\Settings;
 
 /**
- * إعدادات الأقسام داخل أقسامها: الكروت، المشتركون، الهوتسبوت.
+ * إعدادات الأقسام داخل أقسامها: الكروت، المشتركون، Hot Spot.
  */
 final class ModuleSettingsController extends Controller
 {
@@ -32,7 +32,7 @@ final class ModuleSettingsController extends Controller
             ],
         ],
         'hotspot' => [
-            'title' => 'إعدادات الهوتسبوت', 'icon' => 'wifi', 'url' => '/hotspot/settings', 'parent' => ['الهوتسبوت', '/hotspot'],
+            'title' => 'إعدادات Hot Spot', 'icon' => 'wifi', 'url' => '/hotspot/settings', 'parent' => ['Hot Spot', '/hotspot'],
             'fields' => [
                 'hotspot.code_case'          => ['required|in:none,lower,upper', 'حالة الأحرف'],
                 'hotspot.fail_limit'         => ['required|int|between:3,100', 'حد المحاولات الفاشلة'],

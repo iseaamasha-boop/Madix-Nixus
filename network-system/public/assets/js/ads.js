@@ -1,4 +1,4 @@
-/* نموذج إعلان صفحة الهوتسبوت: معاينة حية كما يظهر على الهاتف */
+/* نموذج إعلان صفحة Hot Spot: معاينة حية كما يظهر على الهاتف */
 (function (document) {
   'use strict';
   var form = document.querySelector('[data-ad-form]');

@@ -7,8 +7,10 @@ namespace App\Services;
 use App\Core\Settings;
 
 /**
- * تصاميم «صفحة جاهزة» العشرة: كل تصميم يولّد صفحات الهوتسبوت كلها (الدخول مع قسم البطاقات، بعد الدخول، الحالة،
- * الخروج، الخطأ) ببنية واحدة وأنماط مختلفة، والخط المختار ملفات على الجهاز (الصفحة تُعرض قبل وصول الزبون للإنترنت).
+ * تصاميم «صفحة جاهزة» العشرة: كل تصميم يولّد صفحات Hot Spot كلها (الدخول مع قسم البطاقات، بعد الدخول، الحالة،
+ * الخروج، الخطأ)، والخط المختار ملفات على الجهاز (الصفحة تُعرض قبل وصول الزبون للإنترنت).
+ * «ماديكس» و«الماسة» (emerald) ببنية هذا الملف؛ والأنماط الثمانية الأخرى لكل منها هيكل مختلف في HotspotDesigns،
+ * وتستعمل من هنا الأجزاء المشتركة (الأيقونات، والشعار، وزر الدفع، والتذييل، والسكربتات).
  *
  * لمتصفحات أندرويد القديمة: أنماط بقيم ثابتة (بلا متغيرات CSS ولا gap ولا inset، وبادئات -webkit)، وسكربتات ES5.
  * كل نص من صاحب الشبكة يمر بـ HotspotPage::h() أو HotspotPage::js() فلا يصل «$(» إلى جهاز MikroTik.
@@ -94,7 +96,8 @@ final class HotspotThemes
     public static function files(array $s, ?array $logo = null, ?string $bgUrl = null, ?array $payIcon = null): array
     {
         $c = self::ctx($s, $logo, $bgUrl, $payIcon);
-        $files = [
+        // ماديكس والماسة بالبنية الأصلية؛ الأنماط الثمانية الأخرى لكل منها هيكل مختلف (HotspotDesigns)
+        $files = in_array($c['t'], HotspotDesigns::KEYS, true) ? HotspotDesigns::pages($c) : [
             'login.html'  => self::login($c),
             'alogin.html' => self::alogin($c),
             'status.html' => self::status($c),
@@ -174,12 +177,12 @@ final class HotspotThemes
             . '<div class="sec-title">' . self::icon('shield', 'ic') . '<b>بوابة الدخول</b><small>سجل بيانات الحساب للإتصال</small></div>' . "\n"
             . "<form name=\"login\" id=\"sn-form\" action=\"$(link-login-only)\" method=\"post\" autocomplete=\"off\" novalidate>\n"
             . "<input type=\"hidden\" name=\"dst\" value=\"$(link-orig)\"><input type=\"hidden\" name=\"popup\" value=\"true\">\n"
+            . '<div class="err" id="sn-error" role="alert" hidden></div>' . "\n"
             . '<label class="fld">' . self::icon('user', 'ic') . '<input id="sn-code" name="username" type="text" dir="auto" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="أدخل إسم المستخدم / رقم البطاقة"></label>' . "\n"
             . '<label class="fld" id="sn-pass-row">' . self::icon('lock', 'ic') . '<input id="sn-pass" name="password" type="password" dir="auto" autocomplete="off" placeholder="أدخل كلمة المرور">'
             . '<button type="button" class="eye" id="sn-eye" aria-label="إظهار كلمة المرور">' . self::icon('eye-off', 'e1') . self::icon('eye', 'e2') . '</button></label>' . "\n"
             . '<div class="row"><label class="chk"><input type="checkbox" id="sn-remember"><i></i><span>حفظ بيانات الدخول</span></label>'
             . '<span class="safe">' . self::icon('shield') . 'اتصال آمن</span></div>' . "\n"
-            . '<div class="err" id="sn-error" role="alert" hidden></div>' . "\n"
             . '<button class="go" id="sn-go" type="submit"><span>تسجيل الدخول للإتصال</span>' . self::icon('login') . '<i class="spin" aria-hidden="true"></i></button>' . "\n"
             . "$(if trial == 'yes')<a class=\"btn2\" href=\"$(link-login-only)?dst=$(link-orig-esc)&amp;username=T-$(mac-esc)\">تجربة مجانية</a>$(endif)\n"
             . self::payButton($c)
@@ -340,7 +343,7 @@ final class HotspotThemes
             . '<div class="tk-clock"><b id="sn-clock" dir="ltr">--:--</b><small id="sn-date"></small></div></div>' . "\n";
     }
 
-    private static function payButton(array $c): string
+    public static function payButton(array $c): string
     {
         if (!$c['pay']) {
             return '';
@@ -349,7 +352,7 @@ final class HotspotThemes
         return '<a class="pay" href="' . HotspotPage::h($c['pay']['link']) . '"><span>' . HotspotPage::h($c['pay']['label']) . '</span>' . $icon . "</a>\n";
     }
 
-    private static function foot(array $c, bool $full): string
+    public static function foot(array $c, bool $full): string
     {
         $h = static fn (string $s): string => HotspotPage::h($s);
         $text = $c['footer'] !== '' ? $c['footer'] : $c['name'] . ' خيارك الأمثل لإنترنت أسرع واتصال أقوى، مع تغطية واسعة ودعم متواصل لتجربة تصفح مميزة.';
@@ -367,7 +370,7 @@ final class HotspotThemes
             . "</footer>\n";
     }
 
-    private static function logo(array $c, string $cls): string
+    public static function logo(array $c, string $cls): string
     {
         $inner = $c['logo']
             ? '<img src="' . HotspotPage::h($c['logo']) . '" alt="">'
@@ -375,30 +378,31 @@ final class HotspotThemes
         return '<span class="' . $cls . ($c['logoPlain'] && $c['logo'] ? ' plain' : '') . '">' . $inner . '</span>';
     }
 
-    private static function row(string $icon, string $label, string $value, bool $hidden = false): string
+    public static function row(string $icon, string $label, string $value, bool $hidden = false): string
     {
-        return '<div class="li"' . ($hidden ? ' hidden' : '') . '><span>' . self::icon($icon) . $label . '</span><b dir="ltr">' . $value . "</b></div>\n";
+        // اتجاه القيمة من محتواها: «7 ساعات و27 دقيقة» من اليمين، واسم المستخدم وMAC وIP من اليسار
+        return '<div class="li"' . ($hidden ? ' hidden' : '') . '><span>' . self::icon($icon) . $label . '</span><b dir="auto">' . $value . "</b></div>\n";
     }
 
     /** اسم قصير لأعلى الصفحة: بلا «شبكة» في البداية، حتى 18 حرفاً */
-    private static function short(string $name): string
+    public static function short(string $name): string
     {
         $s = trim((string) preg_replace('/^(شبكة|شبكه)\s+/u', '', $name));
         return mb_strlen($s) > 18 ? mb_substr($s, 0, 17) . '…' : $s;
     }
 
-    private static function mtScript(array $fields): string
+    public static function mtScript(array $fields): string
     {
         return HotspotPage::mtScript($fields);
     }
 
-    private static function sdkTags(array $c): string
+    public static function sdkTags(array $c): string
     {
         return "<script src=\"sn-config.js\"></script>\n<script src=\"" . HotspotPage::h($c['sdk']) . "\"></script>\n";
     }
 
     /** أيقونات (24×24) بلون النص */
-    private static function icon(string $name, string $cls = ''): string
+    public static function icon(string $name, string $cls = ''): string
     {
         static $p = [
             'home' => 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z',
@@ -427,6 +431,11 @@ final class HotspotThemes
             'info' => 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2zm0-8h-2V7h2z',
             'logout' => 'M17 7l-1.4 1.4 2.6 2.6H8v2h10.2l-2.6 2.6L17 17l5-5zM4 5h8V3H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8v-2H4z',
             'wifi' => 'M12 21l3.6-4.8a6 6 0 0 0-7.2 0zM12 3C7.9 3 4.1 4.4 1 6.8L3 9.4a13 13 0 0 1 18 0l2-2.6A16.9 16.9 0 0 0 12 3zm0 6a11 11 0 0 0-6.6 2.2l2 2.6a7.7 7.7 0 0 1 9.2 0l2-2.6A11 11 0 0 0 12 9z',
+            'crown' => 'M2 7l5 4 5-7 5 7 5-4-2 11H4zM4 20h16v2H4z',
+            'ticket' => 'M22 10V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v4a2 2 0 0 1 0 4v4a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-4a2 2 0 0 1 0-4zm-9 7.5h-2v-2h2zm0-4.5h-2v-2h2zm0-4.5h-2v-2h2z',
+            'arrow' => 'M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z',
+            'spark' => 'M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z',
+            'signal' => 'M2 22h20V2z',
             'whatsapp' => 'M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1-.2-.1-1-.4-2-1.2-.7-.7-1.2-1.5-1.4-1.7-.1-.2 0-.4.1-.5l.4-.4.2-.4v-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 1.9s.8 2.2.9 2.4c.1.1 1.6 2.5 4 3.5 2 .8 2.4.6 2.8.6.4 0 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2-.1-.1-.2-.1-.4-.2z',
         ];
         return '<svg' . ($cls !== '' ? ' class="' . $cls . '"' : '') . ' viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="' . ($p[$name] ?? '') . '"/></svg>';
@@ -437,7 +446,7 @@ final class HotspotThemes
     // ---------------------------------------------------------------------
 
     /** الساعة والتاريخ (وقت جهاز الزبون) */
-    private static function clockJs(): string
+    public static function clockJs(): string
     {
         return "(function(){var d=document,M=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'],W=['الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];\n"
             . "function t(){var n=new Date(),h=n.getHours(),m=n.getMinutes(),c=d.getElementById('sn-clock'),x=d.getElementById('sn-date');\n"
@@ -447,7 +456,7 @@ final class HotspotThemes
     }
 
     /** أرقام MikroTik (ثوانٍ وبايتات) بصيغة عربية مقروءة */
-    private static function numbersJs(): string
+    public static function numbersJs(): string
     {
         return "(function(){if(!window.SNHotspot){return;}var a=document.getElementsByTagName('span');\n"
             . "for(var i=0;i<a.length;i++){var s=a[i].getAttribute('data-secs'),y=a[i].getAttribute('data-bytes');\n"
@@ -456,7 +465,7 @@ final class HotspotThemes
     }
 
     /** الباقة والوقت والرصيد المتبقي من النظام */
-    private static function systemJs(): string
+    public static function systemJs(): string
     {
         return "(function(){if(!window.SNHotspot||!SNHotspot.status){return;}var d=document;\n"
             . "function put(id,v){var el=d.getElementById(id);if(!el||v===''||v==null){return;}el.textContent=v;var r=el.parentNode;while(r&&r.className!=='li'){r=r.parentNode;}if(r){r.removeAttribute('hidden');}}\n"
@@ -464,7 +473,11 @@ final class HotspotThemes
             . "put('sn-plan',i.category||i.plan||'');if(i.remaining_time!=null){put('sn-time',SNHotspot.formatDuration(i.remaining_time));}if(i.remaining_data!=null){put('sn-data',SNHotspot.formatBytes(i.remaining_data));}}});})();\n";
     }
 
-    private static function loginJs(bool $cards): string
+    /**
+     * سكربت صفحة الدخول. $extra للأنماط الثمانية: كل رابط فيه data-v يبدّل القسم (لا الشريط وحده)،
+     * وتُضاف للبطاقة عناصر السعر والسرعة نصاً (.pc-price و.pc-speed) ليعرضها كل نمط بطريقته.
+     */
+    public static function loginJs(bool $cards, bool $extra = false): string
     {
         $js = "(function(){var d=document,code=d.getElementById('sn-code'),pass=d.getElementById('sn-pass'),err=d.getElementById('sn-error'),rem=d.getElementById('sn-remember'),eye=d.getElementById('sn-eye'),K='sn-login';\n"
             . "if(window.SN_MT&&SN_MT.error&&err){err.textContent=snTr(SN_MT.error);err.removeAttribute('hidden');}\n"
@@ -474,8 +487,11 @@ final class HotspotThemes
             . "if(rem){rem.onchange=function(){if(!rem.checked){try{localStorage.removeItem(K);}catch(e){}}};}\n"
             . "if(window.SNHotspot&&SNHotspot.auto){SNHotspot.auto({form:'#sn-form',code:'#sn-code',password:'#sn-pass',submit:'#sn-go',error:'#sn-error',onSuccess:save});}\n";
         if ($cards) {
-            $js .= "var nav=d.getElementById('sn-nav'),links=nav?nav.getElementsByTagName('a'):[];\n"
-                . "function view(v){d.body.className=d.body.className.replace(/ ?vc/g,'')+(v==='cards'?' vc':'');for(var i=0;i<links.length;i++){links[i].className=links[i].getAttribute('data-v')===v?'on':'';}try{window.scrollTo(0,0);}catch(e){}}\n"
+            $js .= ($extra
+                ? "var links=[],all=d.getElementsByTagName('a');for(var j=0;j<all.length;j++){if(all[j].getAttribute('data-v')){links.push(all[j]);}}\n"
+                    . "function view(v){d.body.className=d.body.className.replace(/ ?vc/g,'')+(v==='cards'?' vc':'');for(var i=0;i<links.length;i++){var k=links[i].className.replace(/(^|\\s)on(?=\\s|$)/g,'').replace(/^\\s+|\\s+$/g,'');links[i].className=k+(links[i].getAttribute('data-v')===v?(k?' ':'')+'on':'');}try{window.scrollTo(0,0);}catch(e){}}\n"
+                : "var nav=d.getElementById('sn-nav'),links=nav?nav.getElementsByTagName('a'):[];\n"
+                    . "function view(v){d.body.className=d.body.className.replace(/ ?vc/g,'')+(v==='cards'?' vc':'');for(var i=0;i<links.length;i++){links[i].className=links[i].getAttribute('data-v')===v?'on':'';}try{window.scrollTo(0,0);}catch(e){}}\n")
                 . "for(var i=0;i<links.length;i++){links[i].onclick=function(){view(this.getAttribute('data-v'));return false;};}\n"
                 . "var U={'Mbps':'ميجا','Kbps':'كيلو','Gbps':'جيجا','bps':'بت'},CUR={'₪':'شيكل','$':'دولار','JD':'دينار','د.أ':'دينار'},P=['#1d8cf8','#e11d48','#10b981','#8b5cf6','#f59e0b','#0ea5e9'];\n"
                 . "function clean(s){return String(s==null?'':s).replace(/[\\u2066-\\u2069\\u200e\\u200f]/g,'').replace(/^\\s+|\\s+$/g,'');}\n"
@@ -492,9 +508,11 @@ final class HotspotThemes
                 . "tile.appendChild(el('i'));\n"
                 . "if(pr){tile.appendChild(el('b','',pr[0]));tile.appendChild(el('small','',CUR[pr[1]]||pr[1]));}\n"
                 . "top.appendChild(el('b','pc-name',c.name));if(x.b){var bd=el('span','pc-badge',x.b);bd.style.color=col;bd.style.borderColor=rgba(col,.45);bd.style.backgroundColor=rgba(col,.08);top.appendChild(bd);}\n"
+                . ($extra ? "var pt=el('b','pc-price',pr?pr[0]+' '+(CUR[pr[1]]||pr[1]):clean(c.price_text));pt.style.color=col;top.appendChild(pt);\n" : '')
                 . "body.appendChild(top);var sub=c.validity&&c.validity!==NO?'صلاحية '+c.validity:(c.time&&c.time!==NO?'مدة '+c.time:'');if(sub){var sb=el('div','pc-sub',sub);sb.style.color=col;body.appendChild(sb);}\n"
                 . "var bits=[];if(c.time&&c.time!==NO){bits.push('الوقت '+c.time);}if(c.data&&c.data!==NO){bits.push('الرصيد '+c.data);}\n"
                 . "body.appendChild(el('p','pc-desc',x.d||(bits.length?bits.join(' · '):'تصفح بلا حدود')));\n"
+                . ($extra ? "var spd=el('span','pc-speed',sp?sp[0]+' '+(U[sp[1]]||sp[1]):'سرعة غير محدودة');body.insertBefore(spd,body.childNodes[1]||null);\n" : '')
                 . "card.appendChild(tile);card.appendChild(body);box.appendChild(card);n++;}\n"
                 . "var em=d.getElementById('sn-cards-empty');if(em&&n){em.setAttribute('hidden','');}});}\n";
         }
@@ -505,10 +523,17 @@ final class HotspotThemes
     // الأنماط
     // ---------------------------------------------------------------------
 
-    private static function css(array $c): string
+    /** عائلة الخط في الأنماط: المختار ثم خطوط الأجهزة العربية */
+    public static function fontStack(string $font): string
     {
-        $f = self::FONTS[$c['font']];
-        $stack = $f[1] !== '' ? '"' . $f[1] . '",' . self::STACK : '-apple-system,' . self::STACK;
+        $f = self::FONTS[$font] ?? self::FONTS['system'];
+        return $f[1] !== '' ? '"' . $f[1] . '",' . self::STACK : '-apple-system,' . self::STACK;
+    }
+
+    /** @font-face للخط المختار من ملفات المجلد (عربي ولاتيني، 400 و700) */
+    public static function fontFaces(string $font): string
+    {
+        $f = self::FONTS[$font] ?? self::FONTS['system'];
         $faces = '';
         if ($f[2] !== '') {
             foreach (['arabic' => self::AR_RANGE, 'latin' => self::LAT_RANGE] as $subset => $range) {
@@ -517,6 +542,13 @@ final class HotspotThemes
                 }
             }
         }
+        return $faces;
+    }
+
+    private static function css(array $c): string
+    {
+        $faces = self::fontFaces($c['font']);
+        $stack = self::fontStack($c['font']);
         $theme = self::tokens($c['t']) + ['{FONT}' => $stack];
         $css = strtr(strtr(self::baseCss() . self::themeCss($c['t']), $theme), $c['p']);
         if ($c['bg']) {
@@ -526,7 +558,7 @@ final class HotspotThemes
         return $faces . self::min($css);
     }
 
-    private static function min(string $css): string
+    public static function min(string $css): string
     {
         $css = (string) preg_replace('#/\*.*?\*/#s', '', $css);
         $css = (string) preg_replace('/\s+/', ' ', $css);
@@ -545,30 +577,11 @@ final class HotspotThemes
             '{R}' => '18px', '{SHADE}' => 'linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,.15))',
             '{HERO}' => 'linear-gradient(170deg,{CD} 0%,{C} 60%,{C2} 100%)', '{HEROC}' => '{C}',
         ];
-        $dark = [
-            '{BG}' => '#0a0f24', '{INK}' => '#e8ecff', '{MUTED}' => '#98a1c4', '{LINE}' => 'rgba(255,255,255,.1)', '{FIELD}' => 'rgba(255,255,255,.05)', '{FLINE}' => 'rgba(255,255,255,.12)',
-            '{CARD}' => 'rgba(255,255,255,.05)', '{NAV}' => '#111733', '{PILL}' => 'rgba(255,255,255,.1)', '{PINK}' => '#e8ecff',
-        ];
         $themes = [
             'madix' => ['{BG}' => '#f9f8f4', '{INK}' => '#012140', '{LINE}' => '#efe6d6', '{FIELD}' => '#fdfaf3', '{FLINE}' => '#f0e2c9', '{HINK}' => '{C}',
                 '{BTN}' => 'linear-gradient(180deg,#eccb91,#e2b46b)', '{BTNC}' => '#e5ba75', '{BINK}' => '#012140', '{ACC}' => '#d9a34a', '{PILL}' => 'transparent', '{PINK}' => '{C}',
                 '{PAY}' => 'linear-gradient(to left,{CD},{C})', '{PAYC}' => '{C}', '{HERO}' => 'none', '{HEROC}' => 'transparent'],
             'emerald' => ['{BG}' => '#f3f7f5', '{HERO}' => 'linear-gradient(185deg,{CD} 0%,{C} 58%,#e9f4ef 100%)', '{BTN}' => 'linear-gradient(to left,{CD},#12b886)', '{ACC}' => '{C}'],
-            'ocean' => ['{BG}' => '#f3f8ff', '{HERO}' => 'linear-gradient(160deg,{CD} 0%,{C} 55%,#2bb6f0 100%)', '{BTN}' => 'linear-gradient(to left,{CD},#1fa2ff)',
-                '{PAY}' => 'linear-gradient(to left,#0284c7,#22d3ee)', '{PAYC}' => '#0ea5e9'],
-            'midnight' => $dark + ['{HERO}' => 'radial-gradient(circle at 15% 0%,{CG} 0,rgba(10,15,36,0) 55%),radial-gradient(circle at 95% 25%,rgba(34,211,238,.3) 0,rgba(10,15,36,0) 50%),linear-gradient(180deg,#121a3a,#0a0f24)', '{HEROC}' => '#0a0f24',
-                '{BTN}' => 'linear-gradient(to left,{C},#22d3ee)', '{BINK}' => '#ffffff', '{PAY}' => 'linear-gradient(to left,#16a34a,#84cc16)', '{ACC}' => '#8b9cff'],
-            'royal' => ['{BG}' => '#f7f5fb', '{HERO}' => 'linear-gradient(155deg,#2a0a55 0%,{CD} 40%,{C} 75%,{C2} 100%)', '{BTN}' => 'linear-gradient(to left,{CD},{C})',
-                '{PAY}' => 'linear-gradient(to left,#b7791f,#f6c453)', '{PAYC}' => '#e0a93a', '{PAYINK}' => '#2a0a55', '{ACC}' => '{C}'],
-            'sunset' => ['{BG}' => '#fff7f2', '{HERO}' => 'linear-gradient(160deg,#9a3412 0%,{C} 45%,#f43f5e 100%)', '{BTN}' => 'linear-gradient(to left,#c2410c,{C},#f43f5e)', '{R}' => '20px'],
-            'glass' => ['{BG}' => '#f1efff', '{CARD}' => 'rgba(255,255,255,.72)', '{FIELD}' => 'rgba(255,255,255,.85)', '{FLINE}' => 'rgba(255,255,255,.9)', '{LINE}' => 'rgba(15,23,42,.08)',
-                '{NAV}' => 'rgba(255,255,255,.88)', '{HINK}' => '#1e1b4b', '{PILL}' => 'rgba(255,255,255,.7)', '{PINK}' => '#1e1b4b', '{HERO}' => 'none', '{HEROC}' => 'transparent', '{R}' => '20px'],
-            'minimal' => ['{BG}' => '#ffffff', '{LINE}' => '#e5e7eb', '{FIELD}' => '#ffffff', '{FLINE}' => '#d1d5db', '{HINK}' => '#111827', '{PILL}' => '#f3f4f6', '{PINK}' => '#111827',
-                '{BTN}' => '{C}', '{HERO}' => 'none', '{HEROC}' => 'transparent', '{R}' => '12px', '{PAY}' => '#111827', '{PAYC}' => '#111827'],
-            'carbon' => $dark + ['{BG}' => '#0c0c0e', '{INK}' => '#f4f4f5', '{MUTED}' => '#a1a1aa', '{LINE}' => '#27272a', '{FIELD}' => '#151518', '{FLINE}' => '#2c2c31', '{CARD}' => '#141417', '{NAV}' => '#111114',
-                '{PILL}' => '#1b1b1f', '{PINK}' => '#f4f4f5', '{HERO}' => 'linear-gradient(135deg,#1c1c21 0%,#0c0c0e 100%)', '{HEROC}' => '#141417', '{BTN}' => '{C}', '{BINK}' => '#0c0c0e',
-                '{PAY}' => 'linear-gradient(to left,#d97706,#facc15)', '{PAYC}' => '#f59e0b', '{PAYINK}' => '#0c0c0e', '{R}' => '14px'],
-            'mint' => ['{BG}' => '#eefaf6', '{HERO}' => 'linear-gradient(160deg,{C} 0%,{C2} 100%)', '{BTN}' => 'linear-gradient(to left,{CD},{C})', '{R}' => '24px'],
         ];
         return $themes[$t] + $light;
     }
@@ -628,7 +641,7 @@ h1{font-size:28px;font-weight:800;line-height:1.25;letter-spacing:-.2px}
 .tk-clock{-webkit-box-flex:0;-webkit-flex:none;flex:none;border-right:1px solid {LINE};padding-right:12px;margin-right:12px;text-align:left}
 .tk-clock b{display:block;font-size:21px;font-weight:800;line-height:1.1;color:{INK}}
 .tk-clock b small{font-size:12px;margin-left:4px;color:{ACC}}
-.tk-clock small{display:block;font-size:11px;color:{MUTED};white-space:nowrap}
+.tk-clock>small{display:block;font-size:11px;color:{MUTED};white-space:nowrap}
 .body{position:relative;padding:24px 18px 10px}
 .sec-title{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-box-align:center;-webkit-align-items:center;align-items:center;-webkit-box-pack:center;-webkit-justify-content:center;justify-content:center;margin:4px 0 18px;font-size:21px;font-weight:800;color:{INK};white-space:nowrap}
 .sec-title .ic{width:26px;height:26px;color:{ACC};margin-left:8px}
@@ -651,7 +664,11 @@ h1{font-size:28px;font-weight:800;line-height:1.25;letter-spacing:-.2px}
 .chk input:checked+i:after{content:"";position:absolute;left:7px;top:3px;width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;-webkit-transform:rotate(45deg);transform:rotate(45deg)}
 .safe{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-box-align:center;-webkit-align-items:center;align-items:center}
 .safe svg{width:20px;height:20px;color:{ACC};margin-left:6px}
-.err{margin:-4px 0 14px;padding:11px 14px;border-radius:14px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:14px;font-weight:700;text-align:center}
+.err{position:relative;margin:0 0 16px;padding:12px 14px;border-radius:14px;background:#fff1f2;border:1px solid #fecdd3;border-right:4px solid #e11d48;color:#be123c;font-size:14px;font-weight:700;line-height:1.6;text-align:right;box-shadow:0 12px 26px -18px rgba(225,29,72,.6);-webkit-animation:snShake .6s ease-in-out both;animation:snShake .6s ease-in-out both}
+.err:empty{display:none}
+.err:before{content:"!";display:inline-block;width:21px;height:21px;margin-left:9px;border-radius:50%;background:#e11d48;color:#fff;font-size:13px;font-weight:800;line-height:21px;text-align:center;vertical-align:1px}
+@-webkit-keyframes snShake{0%{opacity:0;-webkit-transform:translateX(0)}12%{opacity:1;-webkit-transform:translateX(-9px)}26%{-webkit-transform:translateX(8px)}40%{-webkit-transform:translateX(-6px)}54%{-webkit-transform:translateX(5px)}68%{-webkit-transform:translateX(-3px)}82%{-webkit-transform:translateX(2px)}100%{opacity:1;-webkit-transform:translateX(0)}}
+@keyframes snShake{0%{opacity:0;transform:translateX(0)}12%{opacity:1;transform:translateX(-9px)}26%{transform:translateX(8px)}40%{transform:translateX(-6px)}54%{transform:translateX(5px)}68%{transform:translateX(-3px)}82%{transform:translateX(2px)}100%{opacity:1;transform:translateX(0)}}
 .go,.pay,.btn2{position:relative;display:-webkit-box;display:-webkit-flex;display:flex;-webkit-box-align:center;-webkit-align-items:center;align-items:center;-webkit-box-pack:center;-webkit-justify-content:center;justify-content:center;width:100%;min-height:58px;padding:0 18px;border:0;border-radius:{R};font-size:17px;font-weight:800;cursor:pointer;text-align:center}
 .go{color:{BINK};background-color:{BTNC};background-image:{BTN};box-shadow:0 16px 30px -18px {CG}}
 .go svg,.pay svg{width:24px;height:24px;margin-right:10px}
@@ -719,7 +736,7 @@ h2{font-size:24px;font-weight:800;text-align:center;color:{INK};line-height:1.35
 .page .go{margin-top:22px}
 .page .foot{border-top:0;padding-top:0;margin-top:34px}
 @media (max-width:359px){h1{font-size:24px}.sec-title{font-size:18px}.sec-title small{display:none}.pill{font-size:12px;padding:8px 12px}.pc-tile b{font-size:26px}.li{padding:13px 14px}}
-@media (prefers-reduced-motion:reduce){.tk-msg span,.bar i{-webkit-animation:none;animation:none}}
+@media (prefers-reduced-motion:reduce){.tk-msg span,.bar i,.err{-webkit-animation:none;animation:none}}
 CSS;
     }
 
@@ -727,8 +744,6 @@ CSS;
     private static function themeCss(string $t): string
     {
         $tri = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cg fill='none' stroke='%23fff' stroke-opacity='.28'%3E%3Cpath d='M20 200 110 30l90 170z'/%3E%3Cpath d='M70 200 140 70l60 130z'/%3E%3Cpath d='M150 40l40 70h-80z'/%3E%3C/g%3E%3Cg fill='%23fff' fill-opacity='.08'%3E%3Cpath d='M110 30l60 110H50z'/%3E%3Cpath d='M180 120l30 55h-60z'/%3E%3C/g%3E%3C/svg%3E\")";
-        $wave = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 40' preserveAspectRatio='none'%3E%3Cpath fill='%23f3f8ff' d='M0 24c60-20 120-20 180 0s120 20 180 0 90-14 120-6v22H0z'/%3E%3C/svg%3E\")";
-        $dots = 'radial-gradient(rgba(255,255,255,.18) 1px,rgba(255,255,255,0) 1.6px)';
         $css = [
             'madix' => <<<CSS
 .hero{padding-top:14px}
@@ -757,94 +772,6 @@ CSS,
 .logo{background:rgba(255,255,255,.14)}
 .p-login .pill{color:{CD}}
 .pill .dot{background:#22c55e}
-CSS,
-            'ocean' => <<<CSS
-.hero{padding-bottom:46px}
-.hero.big{padding-bottom:58px}
-.hero:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:34px;background:{$wave} no-repeat;background-size:100% 100%}
-.deco .d1{top:-30px;left:-30px;width:180px;height:180px;background-image:{$dots};background-size:14px 14px;border-radius:50%;opacity:.9}
-.deco .d2{bottom:40px;right:-40px;width:150px;height:150px;border-radius:50%;border:22px solid rgba(255,255,255,.08)}
-.ticker{margin-top:-30px}
-CSS,
-            'midnight' => <<<CSS
-.hero{border-bottom:1px solid rgba(255,255,255,.06)}
-.deco .d1{top:24px;left:28px;width:4px;height:4px;border-radius:50%;background:#fff;box-shadow:40px 30px 0 #c7d2fe,120px 10px 0 #a5f3fc,220px 50px 0 #fff,300px 18px 0 #c7d2fe,80px 90px 0 #fff,260px 110px 0 #a5f3fc;opacity:.7}
-.logo{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14);color:#c7d2fe;box-shadow:0 0 0 6px rgba(99,102,241,.12),0 20px 40px -20px rgba(0,0,0,.8)}
-.ticker,.list,.count,.pc{box-shadow:none}
-.fld input:focus{box-shadow:0 0 0 4px rgba(99,102,241,.25)}
-.go{box-shadow:0 14px 34px -14px rgba(34,211,238,.55)}
-.ring{background:rgba(255,255,255,.04);border-color:rgba(139,156,255,.45);box-shadow:0 0 0 12px rgba(99,102,241,.08)}
-.err{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.3);color:#fecaca}
-.bnav{box-shadow:0 -10px 30px -10px rgba(0,0,0,.6)}
-.pc-tile{opacity:.92}
-CSS,
-            'royal' => <<<CSS
-.deco .d1{top:-80px;right:-40px;width:340px;height:340px;background:repeating-linear-gradient(115deg,rgba(255,255,255,.07) 0,rgba(255,255,255,.07) 2px,rgba(255,255,255,0) 2px,rgba(255,255,255,0) 26px);border-radius:50%}
-.deco .d2{top:40px;left:24px;width:10px;height:10px;background:#f6c453;-webkit-transform:rotate(45deg);transform:rotate(45deg);box-shadow:250px 70px 0 -2px #f6c453,90px 120px 0 -3px #fde68a}
-.logo{border-color:rgba(246,196,83,.55);box-shadow:0 0 0 5px rgba(246,196,83,.12),0 20px 40px -22px rgba(0,0,0,.6)}
-.tag{color:#fde68a}
-.ticker{border-right-color:#e0a93a}
-.pc-badge{font-weight:800}
-CSS,
-            'sunset' => <<<CSS
-.hero{border-radius:0 0 34px 34px;padding-bottom:30px}
-.hero.big{padding-bottom:46px}
-.deco .d1{top:-70px;left:-50px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.1)}
-.deco .d2{bottom:-90px;right:-40px;width:240px;height:240px;border-radius:50%;background:rgba(255,255,255,.08)}
-.deco .d3{top:30px;right:38%;width:90px;height:90px;border-radius:50%;background:radial-gradient(circle,#fde68a 0,rgba(253,230,138,0) 70%);opacity:.7}
-.ticker{border-right-color:#fb923c}
-.go{box-shadow:0 16px 30px -16px rgba(234,88,12,.6)}
-CSS,
-            'glass' => <<<CSS
-.sec-title{font-size:19px}
-.sec-title small{font-size:12px;margin-right:10px;padding-right:10px}
-body{background-color:#f1efff;background-image:radial-gradient(circle at 10% 8%,#fbcfe8 0,rgba(251,207,232,0) 42%),radial-gradient(circle at 92% 18%,#bfdbfe 0,rgba(191,219,254,0) 45%),radial-gradient(circle at 50% 100%,#ddd6fe 0,rgba(221,214,254,0) 55%);background-attachment:fixed}
-.hero{padding-bottom:20px}
-.logo{background:rgba(255,255,255,.7);border-color:#fff;color:{C};box-shadow:0 16px 34px -20px rgba(79,70,229,.5)}
-h1{color:#1e1b4b}
-.tag{color:#6b6aa8}
-.pill{border:1px solid rgba(255,255,255,.9);box-shadow:none}
-.body{margin:14px 12px 0;padding:22px 16px 12px;background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.85);border-radius:28px;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 24px 50px -34px rgba(30,27,75,.5)}
-.ticker{margin-top:8px;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
-.bnav{-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
-.foot{border-top-color:rgba(79,70,229,.15)}
-CSS,
-            'minimal' => <<<CSS
-.hero{border-bottom:1px solid #f1f5f9}
-.topbar{font-size:14px;color:#6b7280}
-.logo{background:#f9fafb;border:1px solid #e5e7eb;color:{C};box-shadow:none;border-radius:22px}
-h1{color:#111827}
-.tag{color:#6b7280}
-.pill{margin-top:14px;box-shadow:none;font-weight:600}
-.ticker{margin-top:16px;box-shadow:none;border-right-width:3px}
-.go{box-shadow:none}
-.list,.count,.pc{box-shadow:none}
-.bnav{border-top:1px solid #e5e7eb;box-shadow:none;border-radius:0}
-.pc{border-radius:14px}
-.ring{box-shadow:none;border-style:solid;border-color:#e5e7eb}
-CSS,
-            'carbon' => <<<CSS
-body{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.018) 0,rgba(255,255,255,.018) 2px,rgba(255,255,255,0) 2px,rgba(255,255,255,0) 14px)}
-.hero{border-bottom:2px solid {C}}
-.deco .d1{top:-60px;left:-60px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,{CA} 0,rgba(0,0,0,0) 70%)}
-.deco .d2{bottom:16px;right:-30px;width:180px;height:4px;background:{C};-webkit-transform:rotate(-12deg);transform:rotate(-12deg);opacity:.5;box-shadow:0 14px 0 rgba(255,255,255,.08)}
-.logo{background:#141417;border-color:#2c2c31;color:{C};box-shadow:0 0 0 1px {CA},0 20px 40px -20px rgba(0,0,0,.9)}
-h1{letter-spacing:.2px}
-.pill{border:1px solid #2c2c31;box-shadow:none}
-.ticker,.list,.count,.pc{box-shadow:none}
-.go{box-shadow:0 12px 30px -14px {CG}}
-.ring{background:#141417;border-color:{CA};box-shadow:0 0 0 12px rgba(255,255,255,.02)}
-.err{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.3);color:#fecaca}
-.chk input:checked+i:after{border-color:#0c0c0e}
-CSS,
-            'mint' => <<<CSS
-.hero{border-radius:0 0 40px 40px}
-.hero.big{padding-bottom:46px}
-.deco .d1{top:22px;left:18px;width:58px;height:58px;border-radius:50%;background:rgba(255,255,255,.16);box-shadow:260px 50px 0 -14px rgba(255,255,255,.14),70px 140px 0 -20px rgba(255,255,255,.12)}
-.deco .d2{bottom:-40px;left:30%;width:160px;height:160px;border-radius:50%;background:rgba(255,255,255,.08)}
-.logo{border-radius:32px}
-.pill{color:{CD}}
-.ticker{border-right-color:{C2}}
 CSS,
         ];
         return $css[$t] ?? '';

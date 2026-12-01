@@ -10,7 +10,7 @@ namespace App\Core;
  *   auth  => يتطلب تسجيل دخول (افتراضياً true)
  *   csrf  => التحقق من رمز CSRF لطلبات POST (افتراضياً true)
  *   guest => للزوار فقط (صفحة الدخول)
- *   cors  => إضافة ترويسات CORS (واجهات الهوتسبوت العامة)
+ *   cors  => إضافة ترويسات CORS (واجهات Hot Spot العامة)
  */
 final class Router
 {

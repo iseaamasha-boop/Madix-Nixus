@@ -118,7 +118,7 @@ $unitSelect = static function (string $name, string $current, array $units): str
         <div class="panel-head"><h3><?= icon('settings') ?>الإعدادات</h3></div>
         <div class="panel-body stack" style="gap:14px">
           <label class="switch"><input type="checkbox" name="is_active" value="1"<?= checked($val('is_active', 1)) ?>><span class="track"></span><span>الباقة فعّالة</span></label>
-          <label class="switch"><input type="checkbox" name="show_on_hotspot" value="1"<?= checked($val('show_on_hotspot', 1)) ?>><span class="track"></span><span>إظهارها في قائمة أسعار صفحة الهوتسبوت</span></label>
+          <label class="switch"><input type="checkbox" name="show_on_hotspot" value="1"<?= checked($val('show_on_hotspot', 1)) ?>><span class="track"></span><span>إظهارها في قائمة أسعار صفحة Hot Spot</span></label>
           <div class="field">
             <label for="low_stock">التنبيه عند انخفاض المتاح إلى</label>
             <input class="input" id="low_stock" name="low_stock" value="<?= e($val('low_stock')) ?>" inputmode="numeric" placeholder="بدون تنبيه">

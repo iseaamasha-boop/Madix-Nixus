@@ -11,7 +11,7 @@ $ownerLink = static function (string $user) use ($owners): string {
 };
 ?>
 <div class="panel-body tight">
-  <div class="panel-head" style="border-top:0"><h3><?= icon('wifi') ?>متصلو الهوتسبوت <span class="sub">(<?= num(count($rows)) ?>)</span></h3>
+  <div class="panel-head" style="border-top:0"><h3><?= icon('wifi') ?>متصلو Hot Spot <span class="sub">(<?= num(count($rows)) ?>)</span></h3>
     <div class="panel-tools"><a class="btn btn-sm" href="<?= e(url('/routers/' . $rid, ['tab' => 'active'])) ?>"><?= icon('refresh-cw') ?>تحديث</a></div>
   </div>
   <div class="table-wrap">
@@ -47,7 +47,7 @@ $ownerLink = static function (string $user) use ($owners): string {
           </td>
         </tr>
       <?php endforeach; ?>
-      <?php if (!$rows): ?><tr><td colspan="10"><div class="empty"><?= icon('wifi') ?><div>لا يوجد متصلون على الهوتسبوت.</div></div></td></tr><?php endif; ?>
+      <?php if (!$rows): ?><tr><td colspan="10"><div class="empty"><?= icon('wifi') ?><div>لا يوجد متصلون على Hot Spot.</div></div></td></tr><?php endif; ?>
       </tbody>
     </table>
   </div>

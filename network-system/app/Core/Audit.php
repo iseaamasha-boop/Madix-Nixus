@@ -45,7 +45,7 @@ final class Audit
         'cards.print'         => 'طباعة كروت',
         'cards.short'         => 'اختصار أرقام',
         'cards.account'       => 'الحسابات الخاصة',
-        'hotspot.ads'         => 'إعلانات صفحة الهوتسبوت',
+        'hotspot.ads'         => 'إعلانات صفحة Hot Spot',
         'router.connect'      => 'ربط جهاز MikroTik',
         'router.push_cards'   => 'رفع كروت إلى جهاز MikroTik',
         'usage.cap'           => 'تحديد السرعة',

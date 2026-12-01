@@ -427,7 +427,7 @@
       it.span.innerHTML = html + esc(it.text.slice(at));
     }
     function visible() { return links.filter(function (it) { return !it.a.hidden && !it.g.hidden; }); }
-    // كل كلمة يجب أن تظهر في اسم الصفحة أو اسم قسمها («سجل هوتسبوت» ← سجل الدخول في قسم الهوتسبوت)
+    // كل كلمة يجب أن تظهر في اسم الصفحة أو اسم قسمها («سجل Hot Spot» ← سجل الدخول في قسم Hot Spot)
     function filter() {
       var q = norm(search.value), words = q ? q.split(' ') : [], any = false;
       nav.classList.toggle('is-searching', q !== '');
@@ -822,16 +822,15 @@
     });
   })();
 
-  // أسهم الأقسام: السابق والتالي على طرفي شريط التبويبات حين لا يتسع الشريط لكل الأقسام.
-  // السهم ينقل إلى القسم المجاور (رابط التبويب أو التبويب داخل الصفحة) فيظهر في وسط الشريط.
-  // الشريط الذي يتسع لأقسامه لا يتغير؛ والسهمان فوق طرفيه فلا تتحرك الصفحة عند ظهورهما.
+  // أسهم الأقسام على طرفي شريط التبويبات حين لا يتسع لكل الأقسام: السهم يحرّك الشريط فقط (لا يفتح قسماً)،
+  // ويظهر كل سهم حين تكون في جهته أقسام مخفية. الشريط الذي يتسع لأقسامه لا يتغير؛ والسهمان فوق طرفيه فلا تتحرك الصفحة عند ظهورهما.
   (function () {
     var arrow = function (kind) {
       var b = doc.createElement('button');
       b.type = 'button';
       b.className = 'tabs-arrow is-' + kind;
       b.setAttribute('data-tabs-' + kind, '');
-      b.setAttribute('aria-label', kind === 'prev' ? 'القسم السابق' : 'القسم التالي');
+      b.setAttribute('aria-label', kind === 'prev' ? 'الأقسام السابقة' : 'الأقسام التالية');
       b.title = b.getAttribute('aria-label');
       b.hidden = true;
       b.innerHTML = icon(kind === 'prev' ? 'chevron-right' : 'chevron-left');
@@ -840,11 +839,21 @@
     var tabsOf = function (g) {
       return $$('.tab', g).filter(function (t) { return !t.hidden && !t.disabled && t.offsetParent !== null; });
     };
+    // «السابق» في بداية الشريط (اليمين بالعربية) و«التالي» في نهايته، بحسب اتجاه الصفحة
+    var rtlOf = function (g) { return getComputedStyle(g).direction === 'rtl'; };
     var update = function (g) {
-      var bar = g.parentNode, list = tabsOf(g), i = list.indexOf($('.tab.is-active', g));
-      var over = g.scrollWidth > g.clientWidth + 1;
-      $('[data-tabs-prev]', bar).hidden = !over || i <= 0;
-      $('[data-tabs-next]', bar).hidden = !over || i < 0 || i >= list.length - 1;
+      var bar = g.parentNode, list = tabsOf(g), over = g.scrollWidth > g.clientWidth + 1;
+      var gr = g.getBoundingClientRect(), left = Infinity, right = -Infinity;
+      list.forEach(function (t) { var r = t.getBoundingClientRect(); if (r.left < left) { left = r.left; } if (r.right > right) { right = r.right; } });
+      var moreLeft = over && left < gr.left - 2, moreRight = over && right > gr.right + 2, rtl = rtlOf(g);
+      $('[data-tabs-prev]', bar).hidden = !(rtl ? moreRight : moreLeft);
+      $('[data-tabs-next]', bar).hidden = !(rtl ? moreLeft : moreRight);
+    };
+    // تحريك الشريط نحو جهة السهم بمقدار معظم عرضه الظاهر
+    var slide = function (g, kind) {
+      var step = Math.max(120, Math.round(g.clientWidth * 0.7));
+      var dx = (kind === 'next' ? 1 : -1) * (rtlOf(g) ? -1 : 1) * step;
+      if (typeof g.scrollBy === 'function') { g.scrollBy({ left: dx, behavior: 'smooth' }); } else { g.scrollLeft += dx; }
     };
     var init = function (g) {
       var bar = g.parentNode;
@@ -860,15 +869,13 @@
       g.setAttribute('data-arrows', '1');
       if (!$('[data-tabs-prev]', bar)) { bar.insertBefore(arrow('prev'), g); }
       if (!$('[data-tabs-next]', bar)) { bar.appendChild(arrow('next')); }
-      var go = function (d) {
-        var list = tabsOf(g), t = list[list.indexOf($('.tab.is-active', g)) + d];
-        if (!t) { return; }
-        t.click();
-        revealTab(t, true);
-        update(g);
-      };
-      $('[data-tabs-prev]', bar).addEventListener('click', function () { go(-1); });
-      $('[data-tabs-next]', bar).addEventListener('click', function () { go(1); });
+      $('[data-tabs-prev]', bar).addEventListener('click', function () { slide(g, 'prev'); });
+      $('[data-tabs-next]', bar).addEventListener('click', function () { slide(g, 'next'); });
+      var raf = 0;
+      g.addEventListener('scroll', function () {
+        if (raf) { return; }
+        raf = (window.requestAnimationFrame || setTimeout)(function () { raf = 0; update(g); });
+      }, { passive: true });
       g.addEventListener('click', function () { setTimeout(function () { update(g); }, 0); });
       update(g);
     };
@@ -877,6 +884,30 @@
     if (doc.fonts && doc.fonts.ready) { doc.fonts.ready.then(all); }
     var rt = null;
     window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(all, 150); }, { passive: true });
+  })();
+
+  // القوائم الطويلة على اللمس (.scroll-box): أول ستة عناصر مع الصفحة وزر «عرض الكل» يفتحها في مكانها،
+  // بدل صندوق تمرير داخل الصفحة يحبس الإصبع (على الكمبيوتر تبقى بارتفاعها المحدود)
+  (function () {
+    if (!window.matchMedia || !window.matchMedia('(hover: none), (pointer: coarse)').matches) { return; }
+    $$('.scroll-box').forEach(function (box) {
+      var n = Array.prototype.filter.call(box.children, function (c) { return c.classList.contains('list-item'); }).length;
+      if (n <= 6) { return; }
+      var more = 'عرض الكل' + ' (' + n + ')';
+      var b = doc.createElement('button');
+      b.type = 'button';
+      b.className = 'scroll-more';
+      b.innerHTML = '<span></span>' + icon('chevron-down');
+      b.firstChild.textContent = more;
+      b.setAttribute('aria-expanded', 'false');
+      b.addEventListener('click', function () {
+        var open = box.classList.toggle('is-open');
+        b.firstChild.textContent = open ? 'عرض أقل' : more;
+        b.setAttribute('aria-expanded', open ? 'true' : 'false');
+        b.lastChild.style.transform = open ? 'rotate(180deg)' : '';
+      });
+      box.parentNode.insertBefore(b, box.nextSibling);
+    });
   })();
 
   // التبويبات داخل الصفحة

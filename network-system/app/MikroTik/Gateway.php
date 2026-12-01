@@ -141,7 +141,7 @@ final class Gateway
     }
 
     // ---------------------------------------------------------------------
-    // الهوتسبوت
+    // Hot Spot
     // ---------------------------------------------------------------------
 
     public function hotspotActive(): array
@@ -238,7 +238,7 @@ final class Gateway
         return $this->client()->print('/ip/hotspot/profile');
     }
 
-    /** مجلد صفحات الهوتسبوت الفعلي المستخدم في خوادم الهوتسبوت */
+    /** مجلد صفحات Hot Spot الفعلي المستخدم في خوادم Hot Spot */
     public function hotspotHtmlDirectories(): array
     {
         $servers = $this->hotspotServers();
@@ -273,7 +273,7 @@ final class Gateway
         $this->client()->remove('/ip/hotspot/active', $id);
     }
 
-    /** فصل كل جلسات مستخدم هوتسبوت (اختيارياً بجهاز محدد) */
+    /** فصل كل جلسات مستخدم Hot Spot (اختيارياً بجهاز محدد) */
     public function disconnectHotspotUser(string $user, ?string $mac = null): int
     {
         $where = ['user' => $user];
@@ -320,7 +320,7 @@ final class Gateway
     }
 
     /**
-     * إنشاء/تحديث مستخدم هوتسبوت محلي بالاسم.
+     * إنشاء/تحديث مستخدم Hot Spot محلي بالاسم.
      * @return array الحالة بعد التطبيق (من جهاز MikroTik)
      */
     public function upsertHotspotUser(array $props): array
@@ -355,7 +355,7 @@ final class Gateway
         return true;
     }
 
-    /** إنشاء أو تحديث ملف مستخدمي هوتسبوت بالاسم */
+    /** إنشاء أو تحديث ملف مستخدمي Hot Spot بالاسم */
     public function upsertHotspotProfile(string $name, array $props): void
     {
         $existing = $this->client()->print('/ip/hotspot/user/profile', ['name' => $name], ['.id']);
@@ -401,7 +401,7 @@ final class Gateway
         return count($rows);
     }
 
-    /** حذف الكوكيز المحفوظة (الدخول التلقائي) من الهوتسبوت؛ يعيد عددها */
+    /** حذف الكوكيز المحفوظة (الدخول التلقائي) من Hot Spot؛ يعيد عددها */
     public function clearHotspotCookies(): int
     {
         $rows = $this->client()->print('/ip/hotspot/cookie', [], ['.id']);

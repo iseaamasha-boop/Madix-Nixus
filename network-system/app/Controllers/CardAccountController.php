@@ -15,7 +15,7 @@ use App\Services\Units;
 use RuntimeException;
 
 /**
- * الحسابات الخاصة (ضمن قسم الكروت): حساب هوتسبوت باسم مستخدم وكلمة مرور اختيارية،
+ * الحسابات الخاصة (ضمن قسم الكروت): حساب Hot Spot باسم مستخدم وكلمة مرور اختيارية،
  * بسرعة تنزيل ورفع ومدة وصلاحية وبيانات وعدد أجهزة خاصة به، أو بلا أي حد.
  */
 final class CardAccountController extends Controller
