@@ -13,6 +13,7 @@ use App\Core\Settings;
 use App\MikroTik\Gateway;
 use App\MikroTik\MikroTikException;
 use App\Services\HotspotAds;
+use App\Services\HotspotBundle;
 use App\Services\HotspotPage;
 use App\Services\HotspotPageDeploy;
 use App\Services\HotspotSdk;
@@ -43,12 +44,41 @@ final class HotspotPageController extends Controller
         $detect = $custom && (string) $custom['original'] !== '' ? HotspotPage::detect((string) $custom['original']) : null;
         $selectors = $custom ? (array) json_decode((string) ($custom['selectors'] ?? ''), true) : [];
         $tab = $request->str('tab') === 'custom' || ($request->str('tab') === '' && $custom && !$ready) ? 'custom' : 'ready';
+        $bundle = HotspotBundle::rows();
         return view('hotspot/page', [
             'routers' => $routers, 'settings' => $settings, 'ready' => $ready, 'custom' => $custom, 'sizes' => HotspotPage::sizes($files),
             'customSettings' => $customSettings + ['show_ads' => true], 'detect' => $detect, 'selectors' => $selectors, 'tab' => $tab,
             'panel' => Settings::panelUrl(), 'sdkName' => HotspotSdk::sdkName(),
             'previewHtml' => HotspotPage::previewDocument($files, 'login.html', HotspotPage::logoFile($settings['logo']), $this->previewData()),
+            'bundle' => $bundle, 'missing' => $custom || $bundle ? HotspotBundle::missingNow($custom) : [],
+            'linkedPages' => $this->linkedPages($custom, $bundle), 'report' => (array) ($customSettings['report'] ?? []),
+            'uploadLimits' => ['files' => max(1, (int) ini_get('max_file_uploads')), 'bytes' => $this->postMax()],
         ]);
+    }
+
+    /** صفحات MikroTik في المجلد وهل يربطها النظام: [مسار => true|false (مربوطة يدوياً)] */
+    private function linkedPages(?array $custom, array $bundle): array
+    {
+        $out = [];
+        if ($custom && (string) $custom['original'] !== '') {
+            $out['login.html'] = !HotspotBundle::manual('login', (string) $custom['original']);
+        }
+        $pages = array_keys(array_intersect(HotspotBundle::PAGES, HotspotBundle::LINKED));
+        $here = array_values(array_intersect(array_column($bundle, 'path'), $pages));
+        foreach (HotspotBundle::all($custom, $here) as $path => $content) {
+            $out[$path] = !HotspotBundle::manual(HotspotBundle::role($path), $content);
+        }
+        return $out;
+    }
+
+    /** أكبر طلب يقبله الخادم (post_max_size) بالبايت */
+    private function postMax(): int
+    {
+        $v = trim((string) ini_get('post_max_size'));
+        $n = (int) $v;
+        $u = strtolower(substr($v, -1));
+        $n *= match ($u) { 'g' => 1073741824, 'm' => 1048576, 'k' => 1024, default => 1 };
+        return $n > 0 ? $n : 8 * 1048576;
     }
 
     // ---------------------------------------------------------------------
@@ -177,24 +207,142 @@ final class HotspotPageController extends Controller
     // «اربط صفحتي»
     // ---------------------------------------------------------------------
 
+    /**
+     * رفع «صفحتي»: login.html وحده (الحقل page كما كان)، أو ملفات المجلد (files[]): صفحات MikroTik والأنماط والصور والخطوط،
+     * وملف مضغوط zip يستبدل المجلد كله. paths[] مسارات الملفات داخل مجلد مختار (اختياري).
+     * المتصفح يرسل الاختيار الكبير على دفعات (batch من batches): التقرير يُجمع، والملف المضغوط الأول وحده يستبدل المجلد.
+     */
     public function upload(Request $request): Response
     {
-        if ($request->uploadError('page') !== null) {
-            return $this->backWithErrors($request, ['page' => 'تعذّر رفع الملف.'], '/hotspot/page', ['tab' => 'custom']);
+        $back = ['tab' => 'custom'];
+        if (!$request->files('files')) {
+            if ($request->uploadError('page') !== null) {
+                return $this->backWithErrors($request, ['page' => 'تعذّر رفع الملف.'], '/hotspot/page', $back);
+            }
+            $file = $request->file('page');
+            if (!$file) {
+                return $this->backWithErrors($request, ['page' => 'اختر ملف login.html.'], '/hotspot/page', $back);
+            }
+            $bytes = (string) @file_get_contents($file['tmp_name']);
+            $res = HotspotPage::acceptUpload((string) ($file['name'] ?? 'login.html'), $bytes);
+            if (!$res['ok']) {
+                return $this->backWithErrors($request, ['page' => $res['error']], '/hotspot/page', $back);
+            }
+            $detect = $this->storeOriginal($res['html'], mb_substr(basename((string) ($file['name'] ?? 'login.html')), 0, 160), 'upload');
+            return $this->ok($detect['linked'] ? 'تم حفظ الصفحة. الصفحة مربوطة يدوياً بـ SNHotspot.login.' : 'تم حفظ الصفحة.', '/hotspot/page', $back);
         }
-        $file = $request->file('page');
-        if (!$file) {
-            return $this->backWithErrors($request, ['page' => 'اختر ملف login.html.'], '/hotspot/page', ['tab' => 'custom']);
+        @set_time_limit(120);
+        $paths = $request->arr('paths');
+        $items = [];
+        $skipped = [];
+        $zipName = '';
+        foreach ($request->files('files') as $i => $f) {
+            $name = basename(str_replace('\\', '/', $f['name']));
+            if (!$f['ok']) {
+                $skipped[] = [$name !== '' ? $name : '?', $f['error'] === UPLOAD_ERR_INI_SIZE || $f['error'] === UPLOAD_ERR_FORM_SIZE ? 'أكبر من حد الخادم' : 'تعذّر رفعه'];
+                continue;
+            }
+            if (strtolower((string) pathinfo($name, PATHINFO_EXTENSION)) === 'zip') {
+                $z = HotspotBundle::unzip($f['tmp_name']);
+                if (!$z['ok']) {
+                    return $this->backWithErrors($request, ['files' => $name . ': ' . $z['error']], '/hotspot/page', $back);
+                }
+                foreach ($z['items'] as $it) {
+                    $items[] = ['path' => $it['path'], 'name' => basename($it['path']), 'bytes' => $it['bytes'], 'origin' => 'zip'];
+                }
+                $skipped = array_merge($skipped, $z['skipped']);
+                $zipName = $zipName !== '' ? $zipName : $name;
+                continue;
+            }
+            $rel = trim((string) ($paths[$i] ?? ''));
+            $items[] = ['path' => $rel !== '' ? $rel : null, 'name' => $name, 'bytes' => (string) file_get_contents($f['tmp_name']), 'origin' => $rel !== '' ? 'folder' : 'file'];
         }
-        $bytes = (string) @file_get_contents($file['tmp_name']);
-        $res = HotspotPage::acceptUpload((string) ($file['name'] ?? 'login.html'), $bytes);
-        if (!$res['ok']) {
-            return $this->backWithErrors($request, ['page' => $res['error']], '/hotspot/page', ['tab' => 'custom']);
-        }
-        return $this->storeOriginal($res['html'], mb_substr(basename((string) ($file['name'] ?? 'login.html')), 0, 160), 'upload');
+        $label = $zipName !== '' ? $zipName : ($items ? (string) ($items[0]['name'] ?? 'login.html') : '');
+        return $this->storeBundle($request, $items, $skipped, $zipName !== '', mb_substr($label, 0, 160), 'upload');
     }
 
-    /** قراءة login.html من مجلد الهوتسبوت على جهاز MikroTik (RouterOS 7.13 فأحدث) */
+    /**
+     * حفظ ملفات المجلد بعد فحصها وترتيب أماكنها: login.html في hotspot_pages (والمحدِّدات تُصفَّر لصفحة جديدة)، والباقي في hotspot_page_files.
+     * $replace: يستبدل المجلد كله (الملف المضغوط والقراءة من جهاز MikroTik)، مرة واحدة في الرفع الواحد.
+     */
+    private function storeBundle(Request $request, array $items, array $skipped, bool $replace, string $label, string $from): Response
+    {
+        $back = ['tab' => 'custom'];
+        $batch = max(1, $request->int('batch', 1));
+        $batches = max($batch, $request->int('batches', 1));
+        $in = HotspotBundle::intake($items);
+        $skipped = array_merge($skipped, $in['skipped']);
+        $row = HotspotPage::row('custom');
+        $settings = $row ? (array) json_decode((string) ($row['settings'] ?? ''), true) : [];
+        $prev = $batch > 1 ? (array) ($settings['report'] ?? []) : [];
+        $replace = $replace && empty($prev['replaced']);
+        // صفحة الدخول باسم آخر (index.html أو اسم من صاحب الشبكة): حين لا يكون في المجلد login.html،
+        // والرفع فيه صفحة واحدة في الجذر بلا اسم صفحة MikroTik، فهي صفحة الدخول
+        $loginFrom = '';
+        if (!isset($in['files']['login.html']) && !($row && (string) $row['original'] !== '')) {
+            $loose = array_values(array_filter(array_keys($in['files']), static fn ($p): bool => !str_contains((string) $p, '/')
+                && in_array(HotspotBundle::ext((string) $p), ['html', 'htm'], true) && !isset(HotspotBundle::PAGES[(string) $p])));
+            if (count($loose) === 1) {
+                $loginFrom = (string) $loose[0];
+                $in['files'] = ['login.html' => $in['files'][$loginFrom]] + array_diff_key($in['files'], [$loginFrom => 1]);
+            }
+        }
+        // الملف المضغوط يستبدل المجلد كله، وlogin.html الحالي يبقى إن لم يكن فيه
+        $existing = $replace ? HotspotBundle::all($row, ['login.html']) : HotspotBundle::all($row);
+        if (isset($in['files']['login.html'])) {
+            unset($existing['login.html']);
+        }
+        $arranged = HotspotBundle::arrange($in['files'], $existing);
+        $result = $existing;
+        foreach ($arranged as $p => $f) {
+            $result[$p] = $f['bytes'];
+        }
+        $error = match (true) {
+            !$arranged => 'لم يُحفظ أي ملف.',
+            count($result) > HotspotBundle::COUNT_MAX => 'عدد ملفات المجلد أكثر من ' . HotspotBundle::COUNT_MAX . '.',
+            array_sum(array_map('strlen', $result)) > HotspotBundle::TOTAL_MAX => 'حجم المجلد أكبر من 8MB.',
+            default => '',
+        };
+        if ($error !== '') {
+            $why = array_slice(array_map(static fn (array $x): string => $x[0] . ' (' . $x[1] . ')', $skipped), 0, 3);
+            return $this->backWithErrors($request, ['files' => $error . ($why ? ' ' . implode('، ', $why) : '')], '/hotspot/page', $back);
+        }
+        $detect = null;
+        if (isset($arranged['login.html'])) {
+            $detect = $this->storeOriginal($arranged['login.html']['bytes'], $label !== '' ? $label : 'login.html', $from);
+            unset($arranged['login.html']);
+        }
+        HotspotBundle::store($arranged, $replace);
+        $moved = HotspotBundle::relocate();
+        $saved = count($arranged) + ($detect !== null ? 1 : 0);
+        $report = [
+            'saved' => (int) ($prev['saved'] ?? 0) + $saved, 'replaced' => !empty($prev['replaced']) || $replace,
+            'skipped' => array_slice(array_merge((array) ($prev['skipped'] ?? []), $skipped), 0, 60),
+            'converted' => array_values(array_unique(array_merge((array) ($prev['converted'] ?? []), $in['converted']))), 'at' => now(),
+            'login_from' => $loginFrom !== '' ? $loginFrom : (string) ($prev['login_from'] ?? ''),
+        ];
+        $row = HotspotPage::row('custom');
+        $settings = $row ? (array) json_decode((string) ($row['settings'] ?? ''), true) : [];
+        HotspotPage::store('custom', ['settings' => json_encode(['report' => $report] + $settings + ['show_ads' => true], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+        Audit::log('hotspot.page.upload', 'رفع ملفات صفحة الهوتسبوت: ' . $label, 'hotspot_page', null, [
+            'from' => $from, 'files' => array_keys($arranged) + ($detect !== null ? ['login.html'] : []), 'replace' => $replace,
+            'skipped' => $skipped, 'converted' => $in['converted'], 'moved' => $moved,
+        ]);
+        $message = 'تم حفظ ' . num($report['saved']) . ' ملف.' . ($report['skipped'] ? ' تم تجاهل ' . num(count($report['skipped'])) . '.' : '');
+        if ($batch < $batches) {
+            return json_response(['ok' => true, 'saved' => $saved, 'skipped' => count($skipped)]);
+        }
+        if ($detect !== null && $detect['linked']) {
+            $message .= ' الصفحة مربوطة يدوياً بـ SNHotspot.login.';
+        }
+        if ($request->wantsJson()) {
+            flash('success', $message);
+            return json_response(['ok' => true, 'message' => $message, 'saved' => $saved, 'skipped' => count($skipped)]);
+        }
+        return $this->ok($message, '/hotspot/page', $back);
+    }
+
+    /** قراءة مجلد صفحة الهوتسبوت كاملاً من جهاز MikroTik (RouterOS 7.13 فأحدث): يستبدل مجلد «صفحتي» */
     public function readFromRouter(Request $request): Response
     {
         $id = $request->int('router');
@@ -202,18 +350,17 @@ final class HotspotPageController extends Controller
         if (!$router || !Auth::canRouter((int) $router['id'])) {
             return $this->backWithErrors($request, ['router' => 'اختر جهاز MikroTik.'], '/hotspot/page', ['tab' => 'custom']);
         }
-        $res = HotspotPageDeploy::readLogin($router);
+        @set_time_limit(180);
+        $res = HotspotPageDeploy::readFolder($router);
         if (!$res['ok']) {
             return $this->backWithErrors($request, ['router' => $res['message']], '/hotspot/page', ['tab' => 'custom']);
         }
-        $acc = HotspotPage::acceptUpload('login.html', $res['html']);
-        if (!$acc['ok']) {
-            return $this->backWithErrors($request, ['router' => $acc['error']], '/hotspot/page', ['tab' => 'custom']);
-        }
-        return $this->storeOriginal($acc['html'], $res['path'], $router['name']);
+        $items = array_map(static fn (array $it): array => ['path' => $it['path'], 'name' => basename($it['path']), 'bytes' => $it['bytes'], 'origin' => 'router'], $res['items']);
+        return $this->storeBundle($request, $items, $res['skipped'], true, $res['dir'] . '/login.html', $router['name']);
     }
 
-    private function storeOriginal(string $html, string $name, string $from): Response
+    /** login.html الأصل في hotspot_pages (المحدِّدات وشاشة التحديد تخص الصفحة السابقة فتُصفَّر) @return array التعرّف على النموذج */
+    private function storeOriginal(string $html, string $name, string $from): array
     {
         $detect = HotspotPage::detect($html);
         $row = HotspotPage::row('custom');
@@ -221,24 +368,89 @@ final class HotspotPageController extends Controller
         HotspotPage::store('custom', [
             'original' => $html, 'original_name' => $name, 'original_from' => mb_substr($from, 0, 160),
             // صفحة جديدة: المحدِّدات القديمة لا تخصها
-            'selectors' => null, 'settings' => json_encode($settings + ['show_ads' => true], JSON_UNESCAPED_UNICODE),
+            'selectors' => null, 'settings' => json_encode($settings + ['show_ads' => true], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'pick_token' => null, 'pick_until' => null, 'pick_last' => null,
         ]);
         Audit::log('hotspot.page.upload', 'رفع صفحة الهوتسبوت: ' . $name, 'hotspot_page', null, ['from' => $from, 'bytes' => strlen($html), 'detect' => array_diff_key($detect, ['selectors' => 1])]);
-        return $this->ok($detect['linked'] ? 'تم حفظ الصفحة. الصفحة مربوطة يدوياً بـ SNHotspot.login.' : 'تم حفظ الصفحة.', '/hotspot/page', ['tab' => 'custom']);
+        return $detect;
     }
 
-    /** الصفحة بقيم MikroTik تجريبية لشاشة التحديد (تُعرض في إطار معزول بلا سكربتات) */
+    /** ملف من مجلد «صفحتي» كما رُفع (تنزيل معزول) */
+    public function fileDownload(Request $request, int $id): Response
+    {
+        $f = HotspotBundle::find($id);
+        if (!$f) {
+            throw new HttpException(404);
+        }
+        return Response::download((string) $f['content'], basename((string) $f['path']))
+            ->withHeader('X-Content-Type-Options', 'nosniff')
+            ->withHeader('Content-Security-Policy', "sandbox; default-src 'none'");
+    }
+
+    public function fileDelete(Request $request, int $id): Response
+    {
+        $f = HotspotBundle::find($id);
+        if (!$f) {
+            throw new HttpException(404);
+        }
+        HotspotBundle::remove($id);
+        Audit::log('hotspot.page.file_delete', 'حذف ملف من صفحة الهوتسبوت: ' . $f['path'], 'hotspot_page', null, ['path' => $f['path'], 'size' => (int) $f['size']]);
+        return $this->ok('تم حذف ' . $f['path'] . '.', '/hotspot/page', ['tab' => 'custom']);
+    }
+
+    /** المجلد كله ملفاً مضغوطاً: الأصل كما رُفع، أو المربوط كما يُنشر (مع المكتبة باسم الشبكة) */
+    public function zip(Request $request, string $which): Response
+    {
+        $row = HotspotPage::row('custom');
+        if ($which === 'orig') {
+            $files = HotspotBundle::all($row);
+        } else {
+            $files = array_map(static fn (array $f): string => $f['content'], HotspotBundle::published($row));
+            if ($files) {
+                $files[HotspotSdk::sdkName()] = HotspotSdk::served();
+            }
+        }
+        if (!$files) {
+            throw new HttpException(404);
+        }
+        return Response::download(HotspotBundle::zip($files), $which === 'orig' ? 'hotspot.zip' : 'hotspot-' . pathinfo(HotspotSdk::sdkName(), PATHINFO_FILENAME) . '.zip', 'application/zip');
+    }
+
+    /** حذف «صفحتي» كلها (login.html وملفات المجلد). الأجهزة المنشورة عليها تبقى، واسترجاعها يعمل من سجل النشر */
+    public function deleteCustom(Request $request): Response
+    {
+        $row = HotspotPage::row('custom');
+        $count = count(HotspotBundle::rows()) + ($row && (string) $row['original'] !== '' ? 1 : 0);
+        HotspotBundle::clear();
+        DB::query("DELETE FROM hotspot_pages WHERE mode = 'custom'");
+        Audit::log('hotspot.page.delete', 'حذف صفحتي من النظام', 'hotspot_page', null, ['files' => $count]);
+        return $this->ok('تم حذف صفحتي.', '/hotspot/page', ['tab' => 'custom']);
+    }
+
+    /**
+     * صفحة من المجلد بقيم MikroTik تجريبية وأنماطها وصورها مضمّنة: شاشة التحديد (login) ومعاينة الصفحات الأخرى،
+     * وتُعرض في إطار معزول بلا سكربتات.
+     */
     public function source(Request $request): Response
     {
         $row = HotspotPage::row('custom');
-        if (!$row || (string) $row['original'] === '') {
+        $page = $request->str('page', 'login');
+        $page = isset(HotspotBundle::PAGES[$page . '.html']) ? $page : 'login';
+        $texts = HotspotBundle::all($row);
+        if (!isset($texts[$page . '.html']) || ($page === 'login' && (!$row || (string) $row['original'] === ''))) {
             return json_response(['ok' => false], 404);
+        }
+        $vars = $page === 'login'
+            ? HotspotPage::sampleVars(['chap-id' => '\\371', 'chap-challenge' => '\\357\\015', 'username' => ''])
+            : HotspotPage::sampleVars($page === 'error' ? ['error' => 'invalid username or password'] : []);
+        $html = HotspotBundle::inline(HotspotPage::servlet($texts[$page . '.html'], $vars), $page . '.html', $texts);
+        if ($page !== 'login') {
+            return json_response(['ok' => true, 'html' => $html]);
         }
         $original = (string) $row['original'];
         return json_response([
             'ok' => true,
-            'html' => HotspotPage::servlet($original, HotspotPage::sampleVars(['chap-id' => '\\371', 'chap-challenge' => '\\357\\015', 'username' => ''])),
+            'html' => $html,
             'detect' => array_diff_key(HotspotPage::detect($original), ['selectors' => 1]),
             'selectors' => (array) json_decode((string) ($row['selectors'] ?? ''), true),
         ]);

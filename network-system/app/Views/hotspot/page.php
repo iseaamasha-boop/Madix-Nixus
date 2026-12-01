@@ -3,7 +3,9 @@
  * صفحة الهوتسبوت على أجهزة MikroTik: «صفحة جاهزة» و«صفحتي»، والنشر والاسترجاع على كل الأجهزة.
  * @var App\Core\View $v @var array $routers @var array $settings @var ?array $ready @var ?array $custom @var array $sizes
  * @var array $customSettings @var ?array $detect @var array $selectors @var string $tab @var string $panel @var string $sdkName @var string $previewHtml
+ * @var array $bundle @var array $missing @var array $linkedPages @var array $report @var array $uploadLimits
  */
+use App\Services\HotspotBundle;
 use App\Services\HotspotPage;
 
 $v->title = 'صفحة الدخول';
@@ -19,6 +21,20 @@ $stateBadge = [
     'restored' => ['مسترجعة', 'badge-outline'], 'restore_failed' => ['فشل الاسترجاع', 'badge-danger'],
 ];
 $chk = static fn (bool $okay, string $label) => '<span class="hp-chip ' . ($okay ? 'is-ok' : 'is-no') . '">' . icon($okay ? 'circle-check' : 'circle-x') . e($label) . '</span>';
+$roleLabel = [
+    'login' => 'صفحة الدخول', 'alogin' => 'بعد الدخول', 'status' => 'الحالة', 'logout' => 'الخروج', 'error' => 'الخطأ',
+    'redirect' => 'صفحة MikroTik', 'rlogin' => 'صفحة MikroTik', 'radvert' => 'صفحة MikroTik', 'flogout' => 'صفحة MikroTik',
+    'page' => 'صفحة', 'style' => 'أنماط', 'script' => 'سكربت', 'image' => 'صورة', 'font' => 'خط', 'text' => 'نص', 'media' => 'وسائط',
+];
+$roleIcon = ['style' => 'brush', 'script' => 'code-xml', 'image' => 'image', 'font' => 'type', 'text' => 'file-text', 'media' => 'circle-play'];
+$folderFiles = $bundle;
+if ($hasCustom) {
+    array_unshift($folderFiles, ['id' => 0, 'path' => 'login.html', 'role' => 'login', 'size' => strlen((string) $custom['original'])]);
+}
+$folderBytes = array_sum(array_map(static fn (array $f): int => (int) $f['size'], $folderFiles));
+$previewPages = array_values(array_filter(['login', 'alogin', 'status', 'logout', 'error'], static fn (string $p): bool => in_array($p . '.html', array_column($folderFiles, 'path'), true)));
+$pageLabel = ['login' => 'الدخول', 'alogin' => 'بعد الدخول', 'status' => 'الحالة', 'logout' => 'الخروج', 'error' => 'الخطأ'];
+$accept = '.zip,' . implode(',', array_map(static fn (string $x): string => '.' . $x, array_keys(HotspotBundle::TYPES)));
 ?>
 <?php if ($panel === '' || !preg_match('#^https?://#', $panel)): ?>
   <div class="notice notice-warning mb-3"><?= icon('triangle-alert') ?><div>الرابط العام للنظام غير مضبوط.<?php if (can('settings.manage')): ?> <a href="<?= e(url('/settings#hotspot')) ?>">الإعدادات</a><?php endif; ?></div></div>
@@ -115,13 +131,14 @@ $chk = static fn (bool $okay, string $label) => '<span class="hp-chip ' . ($okay
 <div class="tab-panel<?= $isReady ? '' : ' is-active' ?>" data-tab-panel="custom">
   <div class="hp-grid">
     <div class="stack">
-      <form class="panel" method="post" action="<?= e(url('/hotspot/page/custom')) ?>" enctype="multipart/form-data">
+      <form class="panel" method="post" action="<?= e(url('/hotspot/page/custom')) ?>" enctype="multipart/form-data" data-hp-upload
+        data-max-files="<?= (int) $uploadLimits['files'] ?>" data-max-bytes="<?= (int) $uploadLimits['bytes'] ?>">
         <?= csrf_field() ?>
         <div class="panel-head"><h2><?= icon('file-code-2') ?>صفحتي</h2>
-          <?php if ($hasCustom): ?>
+          <?php if ($folderFiles): ?>
           <div class="panel-tools">
-            <a class="btn btn-sm" href="<?= e(url('/hotspot/page/custom/download/orig')) ?>"><?= icon('download') ?>الأصل</a>
-            <a class="btn btn-sm" href="<?= e(url('/hotspot/page/custom/download/linked')) ?>"><?= icon('download') ?>المربوطة</a>
+            <a class="btn btn-sm" href="<?= e(url('/hotspot/page/custom/zip/orig')) ?>"><?= icon('download') ?>الأصلية</a>
+            <?php if ($hasCustom): ?><a class="btn btn-sm" href="<?= e(url('/hotspot/page/custom/zip/linked')) ?>"><?= icon('download') ?>المربوطة</a><?php endif; ?>
           </div>
           <?php endif; ?>
         </div>
@@ -140,13 +157,76 @@ $chk = static fn (bool $okay, string $label) => '<span class="hp-chip ' . ($okay
           </div>
           <?php endif; ?>
           <div class="field">
-            <label for="hp-page-file">login.html</label>
-            <input class="input" type="file" id="hp-page-file" name="page" accept=".html,.htm,text/html" required>
-            <?= error_html('page') ?>
+            <label for="hp-files">ملفات الصفحة أو ملف zip</label>
+            <label class="hp-drop" data-hp-drop>
+              <input type="file" id="hp-files" name="files[]" multiple accept="<?= e($accept) ?>" required data-hp-files>
+              <span class="hp-drop-icon" aria-hidden="true"><?= icon('cloud-upload') ?></span>
+              <span class="hp-drop-text" data-hp-picked>login.html · status.html · alogin.html · logout.html · error.html · css · img · zip</span>
+            </label>
+            <input type="file" class="hp-folder-input" name="folder[]" multiple webkitdirectory tabindex="-1" aria-hidden="true" data-hp-folder>
+            <?= error_html('files') ?><?= error_html('page') ?>
           </div>
-          <div class="form-actions"><button class="btn btn-primary"><?= icon('upload') ?>رفع</button></div>
+          <div class="hp-progress" data-hp-progress hidden><div class="hp-progress-bar"><i data-hp-bar></i></div><span data-hp-count></span></div>
+          <div class="form-actions">
+            <button class="btn btn-primary" data-hp-send><?= icon('upload') ?>رفع</button>
+            <button type="button" class="btn" data-hp-folder-open hidden><?= icon('folder') ?>مجلد</button>
+          </div>
         </div>
       </form>
+
+      <?php if ($folderFiles): ?>
+      <div class="panel" data-hp-folder-list>
+        <div class="panel-head">
+          <h3><?= icon('folder') ?>المجلد <span class="sub">الملفات: <?= num(count($folderFiles)) ?> · <?= e($kb($folderBytes)) ?></span></h3>
+          <div class="panel-tools">
+            <form method="post" action="<?= e(url('/hotspot/page/custom/delete')) ?>" data-confirm="حذف صفحتي وكل ملفاتها من النظام؟ الأجهزة المنشورة عليها تبقى كما هي.">
+              <?= csrf_field() ?><button class="btn btn-sm btn-ghost text-danger"><?= icon('trash-2') ?>حذف الكل</button>
+            </form>
+          </div>
+        </div>
+        <ul class="hp-files">
+          <?php foreach ($folderFiles as $f): $role = (string) $f['role']; $isPage = isset(HotspotBundle::PAGES[(string) $f['path']]); $linked = $linkedPages[(string) $f['path']] ?? null; ?>
+          <li class="hp-file<?= $isPage ? ' is-page' : '' ?>">
+            <span class="hp-file-icon" aria-hidden="true"><?= icon($isPage || $role === 'page' ? 'file-code-2' : ($roleIcon[$role] ?? 'file-text')) ?></span>
+            <span class="hp-file-main">
+              <span class="hp-file-path mono" dir="ltr"><?= e((string) $f['path']) ?></span>
+              <span class="hp-file-meta"><?= e($roleLabel[$role] ?? '') ?> · <?= e($kb((int) $f['size'])) ?>
+                <?php if ($linked === true): ?><span class="hp-chip is-ok"><?= icon('link') ?>مربوطة</span><?php elseif ($linked === false): ?><span class="hp-chip is-warn"><?= icon('link') ?>مربوطة يدوياً</span><?php endif; ?>
+              </span>
+            </span>
+            <span class="hp-file-tools">
+              <a class="btn btn-ghost btn-icon btn-sm" href="<?= e((int) $f['id'] > 0 ? url('/hotspot/page/custom/file/' . (int) $f['id']) : url('/hotspot/page/custom/download/orig')) ?>" title="تنزيل" aria-label="تنزيل <?= e((string) $f['path']) ?>"><?= icon('download') ?></a>
+              <?php if ((int) $f['id'] > 0): ?>
+              <form method="post" action="<?= e(url('/hotspot/page/custom/file/' . (int) $f['id'] . '/delete')) ?>" data-confirm="حذف <?= e((string) $f['path']) ?> من صفحتي؟">
+                <?= csrf_field() ?><button class="btn btn-ghost btn-icon btn-sm text-danger" title="حذف" aria-label="حذف <?= e((string) $f['path']) ?>"><?= icon('trash-2') ?></button>
+              </form>
+              <?php endif; ?>
+            </span>
+          </li>
+          <?php endforeach; ?>
+        </ul>
+        <?php if (!$hasCustom || $missing || !empty($report['skipped']) || !empty($report['converted']) || !empty($report['login_from'])): ?>
+        <div class="panel-body hp-notes">
+          <?php if (!$hasCustom): ?><div class="hp-note is-warn"><?= icon('triangle-alert') ?><span>غير موجود:</span><code class="hp-ref" dir="ltr">login.html</code></div><?php endif; ?>
+          <?php if ($hasCustom && !empty($report['login_from'])): ?><div class="hp-note"><?= icon('circle-check') ?><span>صفحة الدخول:</span><code class="hp-ref" dir="ltr"><?= e((string) $report['login_from']) ?></code></div><?php endif; ?>
+          <?php if ($missing): ?>
+          <div class="hp-note is-warn"><?= icon('triangle-alert') ?><span>غير موجودة في المجلد:</span>
+            <?php foreach (array_slice(array_keys($missing), 0, 20) as $m): ?><code class="hp-ref" dir="ltr" title="<?= e(implode('، ', $missing[$m])) ?>"><?= e((string) $m) ?></code><?php endforeach; ?>
+          </div>
+          <?php endif; ?>
+          <?php if (!empty($report['converted'])): ?>
+          <div class="hp-note"><?= icon('circle-check') ?><span>حُوّلت إلى UTF-8:</span><?php foreach ((array) $report['converted'] as $c): ?><code class="hp-ref" dir="ltr"><?= e((string) $c) ?></code><?php endforeach; ?></div>
+          <?php endif; ?>
+          <?php if (!empty($report['skipped'])): ?>
+          <details class="hp-report">
+            <summary><?= icon('info') ?>لم تُحفظ <?= num(count((array) $report['skipped'])) ?></summary>
+            <ul><?php foreach ((array) $report['skipped'] as $x): ?><li><code dir="ltr"><?= e((string) ($x[0] ?? '')) ?></code> <span><?= e((string) ($x[1] ?? '')) ?></span></li><?php endforeach; ?></ul>
+          </details>
+          <?php endif; ?>
+        </div>
+        <?php endif; ?>
+      </div>
+      <?php endif; ?>
 
       <form class="panel" method="post" action="<?= e(url('/hotspot/page/custom/read')) ?>">
         <?= csrf_field() ?>
@@ -159,7 +239,7 @@ $chk = static fn (bool $okay, string $label) => '<span class="hp-chip ' . ($okay
             </select>
             <?= error_html('router') ?>
           </div>
-          <div class="form-actions"><button class="btn"<?= $routers ? '' : ' disabled' ?>><?= icon('cloud-download') ?>قراءة login.html</button></div>
+          <div class="form-actions"><button class="btn"<?= $routers ? '' : ' disabled' ?> data-confirm="قراءة مجلد صفحة الهوتسبوت من جهاز MikroTik بدل ملفات صفحتي الحالية؟" data-confirm-type="primary"><?= icon('cloud-download') ?>قراءة الصفحة</button></div>
         </div>
       </form>
 
@@ -188,6 +268,11 @@ $chk = static fn (bool $okay, string $label) => '<span class="hp-chip ' . ($okay
 
     <div class="hp-stage">
       <?php if ($hasCustom): ?>
+      <?php if (count($previewPages) > 1): ?>
+      <div class="segmented seg-sm hp-pages" data-hp-custom-pages>
+        <?php foreach ($previewPages as $i => $pg): ?><button type="button"<?= $i === 0 ? ' class="is-active"' : '' ?> data-page="<?= e($pg) ?>"><?= e($pageLabel[$pg]) ?></button><?php endforeach; ?>
+      </div>
+      <?php endif; ?>
       <div class="hp-steps" data-hp-steps hidden>
         <span class="hp-step" data-step="code"><i>1</i>حقل الكود</span>
         <span class="hp-step" data-step="submit"><i>2</i>زر الدخول</span>

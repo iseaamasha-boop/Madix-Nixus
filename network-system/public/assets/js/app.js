@@ -822,13 +822,71 @@
     });
   })();
 
+  // أسهم الأقسام: السابق والتالي على طرفي شريط التبويبات حين لا يتسع الشريط لكل الأقسام.
+  // السهم ينقل إلى القسم المجاور (رابط التبويب أو التبويب داخل الصفحة) فيظهر في وسط الشريط.
+  // الشريط الذي يتسع لأقسامه لا يتغير؛ والسهمان فوق طرفيه فلا تتحرك الصفحة عند ظهورهما.
+  (function () {
+    var arrow = function (kind) {
+      var b = doc.createElement('button');
+      b.type = 'button';
+      b.className = 'tabs-arrow is-' + kind;
+      b.setAttribute('data-tabs-' + kind, '');
+      b.setAttribute('aria-label', kind === 'prev' ? 'القسم السابق' : 'القسم التالي');
+      b.title = b.getAttribute('aria-label');
+      b.hidden = true;
+      b.innerHTML = icon(kind === 'prev' ? 'chevron-right' : 'chevron-left');
+      return b;
+    };
+    var tabsOf = function (g) {
+      return $$('.tab', g).filter(function (t) { return !t.hidden && !t.disabled && t.offsetParent !== null; });
+    };
+    var update = function (g) {
+      var bar = g.parentNode, list = tabsOf(g), i = list.indexOf($('.tab.is-active', g));
+      var over = g.scrollWidth > g.clientWidth + 1;
+      $('[data-tabs-prev]', bar).hidden = !over || i <= 0;
+      $('[data-tabs-next]', bar).hidden = !over || i < 0 || i >= list.length - 1;
+    };
+    var init = function (g) {
+      var bar = g.parentNode;
+      if (!bar || !bar.classList) { return; }
+      if (!bar.classList.contains('tabs-bar')) {
+        if (g.scrollWidth <= g.clientWidth + 1) { return; }
+        bar = doc.createElement('div');
+        bar.className = 'tabs-bar';
+        g.parentNode.insertBefore(bar, g);
+        bar.appendChild(g);
+      }
+      if (g.getAttribute('data-arrows')) { update(g); return; }
+      g.setAttribute('data-arrows', '1');
+      if (!$('[data-tabs-prev]', bar)) { bar.insertBefore(arrow('prev'), g); }
+      if (!$('[data-tabs-next]', bar)) { bar.appendChild(arrow('next')); }
+      var go = function (d) {
+        var list = tabsOf(g), t = list[list.indexOf($('.tab.is-active', g)) + d];
+        if (!t) { return; }
+        t.click();
+        revealTab(t, true);
+        update(g);
+      };
+      $('[data-tabs-prev]', bar).addEventListener('click', function () { go(-1); });
+      $('[data-tabs-next]', bar).addEventListener('click', function () { go(1); });
+      g.addEventListener('click', function () { setTimeout(function () { update(g); }, 0); });
+      update(g);
+    };
+    var all = function () { $$('.tabs').forEach(init); };
+    all();
+    if (doc.fonts && doc.fonts.ready) { doc.fonts.ready.then(all); }
+    var rt = null;
+    window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(all, 150); }, { passive: true });
+  })();
+
   // التبويبات داخل الصفحة
   on(doc, 'click', '[data-tab]', function (e, el) {
     e.preventDefault();
     var group = el.closest('[data-tabs]');
     var name = el.getAttribute('data-tab');
     $$('[data-tab]', group).forEach(function (t) { t.classList.toggle('is-active', t === el); });
-    var scope = group.parentNode;
+    // شريط فيه سهما الأقسام: لوحات التبويبات بجانب الشريط لا داخله
+    var scope = group.parentNode.classList.contains('tabs-bar') ? group.parentNode.parentNode : group.parentNode;
     $$('[data-tab-panel]', scope).forEach(function (p) {
       if (p.closest('[data-tabs]') === group || p.parentNode === scope || scope.contains(p)) {
         p.classList.toggle('is-active', p.getAttribute('data-tab-panel') === name);

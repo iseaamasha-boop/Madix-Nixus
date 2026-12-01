@@ -362,10 +362,38 @@ final class JobRunner
         return RouterImport::stepPpp($p, $state, $deadline, $errors);
     }
 
-    /** نشر صفحة الهوتسبوت على كل جهاز: payload = {router_ids:[], mode:ready|custom, by} — نتيجة لكل جهاز، وفشل جهاز لا يوقف الباقي */
+    /**
+     * نشر صفحة الهوتسبوت على كل جهاز: payload = {router_ids:[], mode:ready|custom, by} — نتيجة لكل جهاز، وفشل جهاز لا يوقف الباقي.
+     * نشر الجهاز الواحد يُستأنف عبر الخطوات (state.ctx): الملفات تُنزَّل ملفاً ملفاً حتى مهلة الخطوة، فلا يطول طلب مهما كثرت الملفات.
+     */
     private static function runPageDeploy(array $p, array &$state, float $deadline, int &$errors): bool
     {
-        return self::runEachRouter($p, $state, $deadline, $errors, static fn (array $r) => HotspotPageDeploy::deploy($r, (string) ($p['mode'] ?? 'ready'), isset($p['by']) ? (int) $p['by'] : null));
+        $routers = array_values($p['router_ids']);
+        $state['total'] = count($routers);
+        $first = true;
+        while (($i = (int) $state['i']) < count($routers)) {
+            // خطوة واحدة على الأقل في كل استدعاء: العملية تتقدم مهما ضاقت المهلة
+            if (!$first && microtime(true) > $deadline) {
+                break;
+            }
+            $first = false;
+            $router = DB::row('SELECT * FROM routers WHERE id = ?', [(int) $routers[$i]]);
+            if ($router) {
+                $res = HotspotPageDeploy::deployStep($router, (string) ($p['mode'] ?? 'ready'), isset($p['by']) ? (int) $p['by'] : null, $state['ctx'] ?? null, $deadline);
+                if (!$res['done']) {
+                    $state['ctx'] = $res['ctx'];
+                    self::log($state, '… ' . $router['name'] . ': ' . $res['progress'][0] . '/' . $res['progress'][1]);
+                    break;
+                }
+                self::log($state, ($res['ok'] ? '✔ ' : '✘ ') . $router['name'] . ': ' . $res['message']);
+                if (!$res['ok']) {
+                    $errors++;
+                }
+            }
+            $state['ctx'] = null;
+            $state['i'] = $i + 1;
+        }
+        return (int) $state['i'] >= count($routers);
     }
 
     /** استرجاع صفحة الهوتسبوت السابقة: payload = {router_ids:[], by} */

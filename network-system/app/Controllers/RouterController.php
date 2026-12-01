@@ -28,6 +28,7 @@ final class RouterController extends Controller
 {
     public const TABS = [
         'overview'   => ['نظرة عامة', 'gauge'],
+        'hotspot'    => ['الهوتسبوت', 'wifi'],
         'active'     => ['المتصلون', 'activity'],
         'hosts'      => ['الأجهزة', 'smartphone'],
         'users'      => ['المستخدمون المحليون', 'users'],
@@ -341,6 +342,11 @@ final class RouterController extends Controller
                 $out['hostnames'] = $hosts;
                 $owners = \App\Services\SessionTracker::owners(array_merge(array_column($out['rows'], 'user'), array_column($out['ppp'], 'name')));
                 $out['owners'] = $owners;
+                break;
+            case 'hotspot':
+                $out['servers'] = $gw->hotspotServers();
+                $out['profiles'] = $gw->hotspotServerProfiles();
+                $out['files'] = $gw->files();
                 break;
             case 'hosts':
                 $out['rows'] = $gw->hotspotHosts();

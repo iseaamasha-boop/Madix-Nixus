@@ -165,6 +165,34 @@ final class Request
         return $f['error'] === UPLOAD_ERR_OK && is_uploaded_file((string) $f['tmp_name']) ? $f : null;
     }
 
+    /**
+     * ملفات حقل متعدد (name="files[]") بترتيبها ورقمها في الطلب، كل منها بحالة رفعه:
+     * [رقم => ['name', 'type', 'tmp_name', 'error', 'size', 'ok']] — ok: رُفع كاملاً وهو ملف رفع حقيقي.
+     */
+    public function files(string $key): array
+    {
+        $f = $this->files[$key] ?? null;
+        if (!is_array($f) || !isset($f['name']) || !is_array($f['name'])) {
+            return [];
+        }
+        $out = [];
+        foreach ($f['name'] as $i => $name) {
+            if (is_array($name)) {
+                continue;
+            }
+            $one = [
+                'name' => (string) $name, 'type' => (string) ($f['type'][$i] ?? ''), 'tmp_name' => (string) ($f['tmp_name'][$i] ?? ''),
+                'error' => (int) ($f['error'][$i] ?? UPLOAD_ERR_NO_FILE), 'size' => (int) ($f['size'][$i] ?? 0),
+            ];
+            if ($one['error'] === UPLOAD_ERR_NO_FILE && $one['name'] === '') {
+                continue;
+            }
+            $one['ok'] = $one['error'] === UPLOAD_ERR_OK && $one['tmp_name'] !== '' && is_uploaded_file($one['tmp_name']);
+            $out[$i] = $one;
+        }
+        return $out;
+    }
+
     /** سبب فشل رفع الملف من جهة الخادم (إن وُجد) */
     public function uploadError(string $key): ?string
     {

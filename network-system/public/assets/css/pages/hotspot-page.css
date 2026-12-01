@@ -68,11 +68,6 @@
 
 /* «صفحتي» */
 .hp-detect { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0 14px; }
-.hp-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
-.hp-chip .icon { width: 15px; height: 15px; }
-.hp-chip.is-ok { background: color-mix(in srgb, var(--success) 13%, transparent); color: var(--success); }
-.hp-chip.is-no { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
-.hp-chip.is-warn { background: color-mix(in srgb, var(--warning) 16%, transparent); color: color-mix(in srgb, var(--warning) 70%, var(--text)); }
 .hp-sel { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px dashed var(--border); }
 .hp-sel:last-of-type { border-bottom: 0; }
 .hp-sel-label { font-size: 13px; font-weight: 600; color: var(--text-2); flex: none; }
@@ -85,8 +80,44 @@
 .hp-step.is-done { background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
 @keyframes hp-pulse { 50% { transform: scale(.86); } }
 .hp-why { margin-top: 3px; font-size: 12px; color: var(--danger); }
+
+/* رفع ملفات «صفحتي» */
+.hp-drop { position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1.5px dashed var(--border-strong); border-radius: var(--radius); background: var(--surface-2); cursor: pointer; transition: border-color var(--dur-2), background-color var(--dur-2); }
+.hp-drop:hover, .hp-drop.is-over, .hp-drop:focus-within { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 6%, var(--surface)); }
+.hp-drop input[type="file"] { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.hp-drop-icon { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 12px; background: var(--primary-soft); color: var(--primary); }
+.hp-drop-text { min-width: 0; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.hp-folder-input { display: none; }
+.hp-progress { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hp-progress-bar { flex: 1; height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.hp-progress-bar i { display: block; height: 100%; background: var(--primary); transform: scaleX(0); transform-origin: right center; transition: transform var(--dur-4) var(--ease-out); }
+[dir="ltr"] .hp-progress-bar i { transform-origin: left center; }
+
+/* ملفات المجلد */
+.hp-files { list-style: none; margin: 0; padding: 0; }
+.hp-file { display: flex; align-items: center; gap: 10px; padding: 9px 18px; border-bottom: 1px solid var(--border); }
+.hp-file:last-child { border-bottom: 0; }
+.hp-file-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 9px; background: var(--surface-3); color: var(--text-2); }
+.hp-file-icon .icon { width: 16px; height: 16px; }
+.hp-file.is-page .hp-file-icon { background: var(--primary-soft); color: var(--primary); }
+.hp-file-main { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; gap: 3px; }
+.hp-file-path { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--text); }
+.hp-file-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; color: var(--muted); }
+.hp-file-meta .hp-chip { padding: 1px 8px; font-size: 11.5px; }
+.hp-file-meta .hp-chip .icon { width: 12px; height: 12px; }
+.hp-file-tools { display: flex; flex: none; align-items: center; gap: 2px; }
+.hp-notes { display: flex; flex-direction: column; gap: 9px; border-top: 1px solid var(--border); }
+.hp-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+.hp-note > .icon { width: 15px; height: 15px; color: var(--success); }
+.hp-note.is-warn, .hp-note.is-warn > .icon { color: color-mix(in srgb, var(--warning) 70%, var(--text)); }
+.hp-ref { padding: 1px 7px; border-radius: 6px; background: var(--surface-3); font-size: 11.5px; color: var(--text-2); }
+.hp-report summary { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); cursor: pointer; }
+.hp-report summary .icon { width: 15px; height: 15px; }
+.hp-report ul { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.hp-report code { font-size: 11.5px; color: var(--text-2); }
+@media (max-width: 760px) { .hp-file { padding-inline: 14px; } }
 @media (prefers-reduced-motion: reduce) {
-  .hp-thumb, .hp-color > span, .hp-step { transition: none; }
+  .hp-thumb, .hp-color > span, .hp-step, .hp-drop, .hp-progress-bar i { transition: none; }
   .hp-tpl:hover .hp-thumb, .hp-color:hover > span { transform: none; }
   .hp-step.is-active i { animation: none; }
 }

@@ -773,7 +773,7 @@
       if (btn3d.getAttribute('aria-pressed') === 'true') { window.SNMap3D.close(); set3d(false); return; }
       btn3d.classList.add('is-loading');
       var failed = function () { btn3d.classList.remove('is-loading'); };
-      // File أنماط المكتبة مع ملفيها بالتوازي, وتُفتح yet وصول الثلاثة
+      // File Styles المكتبة مع ملفيها بالتوازي, وتُفتح yet وصول الثلاثة
       var waiting = 2, ready = function () {
         if (--waiting) { return; }
         btn3d.classList.remove('is-loading');

@@ -1240,7 +1240,25 @@ CREATE TABLE IF NOT EXISTS hotspot_page_deploys (
   created_by  INT UNSIGNED NULL,
   created_at  DATETIME     NOT NULL,
   restored_at DATETIME     NULL,
+  files       MEDIUMTEXT   NULL,
+  originals   MEDIUMTEXT   NULL,
   PRIMARY KEY (id),
   KEY idx_hpd_router (router_id, id),
   CONSTRAINT fk_hpd_router FOREIGN KEY (router_id) REFERENCES routers (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- «صفحتي» مجلداً كاملاً: كل ملفات مجلد الهوتسبوت غير login.html (في hotspot_pages.original)، بمسارها داخل المجلد
+CREATE TABLE IF NOT EXISTS hotspot_page_files (
+  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  path        VARCHAR(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+  role        VARCHAR(16)  NOT NULL,
+  origin      VARCHAR(10)  NOT NULL DEFAULT 'zip',
+  content     MEDIUMBLOB   NOT NULL,
+  size        INT UNSIGNED NOT NULL,
+  sha1        CHAR(40)     NOT NULL,
+  created_at  DATETIME     NOT NULL,
+  updated_at  DATETIME     NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_hotspot_page_files_path (path),
+  KEY idx_hotspot_page_files_sha1 (sha1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -47,12 +47,22 @@ if (!can('cards.import') && !can('subscribers.manage')) {
   <?php if ($router['last_error']): ?><span class="badge badge-warning badge-wrap" title="<?= e($router['last_error']) ?>"><?= icon('triangle-alert') ?><?= e(str_limit($router['last_error'], 70)) ?></span><?php endif; ?>
   <span class="text-muted text-sm">آخر مزامنة: <?= e(time_ago($router['last_polled_at'])) ?></span>
 </div>
-<div class="panel">
-  <nav class="tabs">
-    <?php foreach ($visibleTabs as $key => [$label, $ic]): ?>
-      <a class="tab<?= $tab === $key ? ' is-active' : '' ?>" href="<?= e(url('/routers/' . $router['id'], ['tab' => $key])) ?>"><?= icon($ic) ?><?= e($label) ?></a>
-    <?php endforeach; ?>
-  </nav>
+<?php
+// الأقسام التي محتواها لوحات وبطاقات أرقام: على الجوال تأخذ عرض الصفحة بلا إطار حولها (كباقي الصفحات)،
+// والجداول والنماذج في بطاقة واحدة تحت شريط الأقسام
+$bare = in_array($tab, ['overview', 'hotspot', 'tools', 'import'], true);
+?>
+<div class="panel router-tabs <?= $bare ? 'is-bare' : 'is-card' ?>">
+  <div class="tabs-bar" data-tabs-bar>
+    <button type="button" class="tabs-arrow is-prev" data-tabs-prev aria-label="القسم السابق" title="القسم السابق" hidden><?= icon('chevron-right') ?></button>
+    <nav class="tabs" aria-label="أقسام جهاز MikroTik">
+      <?php foreach ($visibleTabs as $key => [$label, $ic]): ?>
+        <a class="tab<?= $tab === $key ? ' is-active' : '' ?>" href="<?= e(url('/routers/' . $router['id'], ['tab' => $key])) ?>"<?= $tab === $key ? ' aria-current="page"' : '' ?>><?= icon($ic) ?><?= e($label) ?></a>
+      <?php endforeach; ?>
+    </nav>
+    <button type="button" class="tabs-arrow is-next" data-tabs-next aria-label="القسم التالي" title="القسم التالي" hidden><?= icon('chevron-left') ?></button>
+  </div>
+  <div class="router-tab-body<?= $bare ? '' : ' panel' ?>">
   <?php if ($error): ?>
     <div class="panel-body">
       <div class="notice notice-danger"><?= icon('wifi-off') ?><div><div class="notice-title">تعذّر جلب البيانات من جهاز MikroTik</div><?= e($error) ?></div></div>
@@ -72,6 +82,7 @@ if (!can('cards.import') && !can('subscribers.manage')) {
   <?php elseif (isset($visibleTabs[$tab])): ?>
     <?= $v->renderFile('routers/tabs/' . $tab, get_defined_vars()) ?>
   <?php endif; ?>
+  </div>
 </div>
 
 <?php if (\App\Services\Ai::offered()): ?>

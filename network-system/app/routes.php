@@ -447,6 +447,10 @@ return static function (Router $r): void {
     $r->get('/hotspot/page/custom/source', [\App\Controllers\HotspotPageController::class, 'source'], $page);
     $r->post('/hotspot/page/custom/selectors', [\App\Controllers\HotspotPageController::class, 'saveSelectors'], $page);
     $r->get('/hotspot/page/custom/download/{which:orig|linked}', [\App\Controllers\HotspotPageController::class, 'download'], $page);
+    $r->get('/hotspot/page/custom/zip/{which:orig|linked}', [\App\Controllers\HotspotPageController::class, 'zip'], $page);
+    $r->get('/hotspot/page/custom/file/{id}', [\App\Controllers\HotspotPageController::class, 'fileDownload'], $page);
+    $r->post('/hotspot/page/custom/file/{id}/delete', [\App\Controllers\HotspotPageController::class, 'fileDelete'], $page);
+    $r->post('/hotspot/page/custom/delete', [\App\Controllers\HotspotPageController::class, 'deleteCustom'], $page);
     $r->post('/hotspot/page/pick/start', [\App\Controllers\HotspotPageController::class, 'pickStart'], $page);
     $r->get('/hotspot/page/pick/state', [\App\Controllers\HotspotPageController::class, 'pickState'], $page);
     $r->post('/hotspot/page/deploy', [\App\Controllers\HotspotPageController::class, 'deploy'], $page);

@@ -69,6 +69,132 @@
   }
 
   // ------------------------------------------------------------------
+  // «صفحتي»: رفع ملفات الصفحة أو ملف zip أو مجلد كامل. الاختيار الذي يزيد على حد الخادم (عدد الملفات أو الحجم)
+  // أو المختار مجلداً يُرسل على دفعات (الملف المضغوط وحده في دفعته) بمسار كل ملف داخل مجلد الصفحة.
+  // ------------------------------------------------------------------
+  var up = $('[data-hp-upload]');
+  if (up) {
+    var filesIn = $('[data-hp-files]', up), folderIn = $('[data-hp-folder]', up), picked = $('[data-hp-picked]', up);
+    var folderBtn = $('[data-hp-folder-open]', up), progress = $('[data-hp-progress]', up), drop = $('[data-hp-drop]', up);
+    // حدود الخادم (عدد الملفات وحجم الطلب) تُقرأ عند الإرسال
+    var maxFiles = function () { return Math.max(1, parseInt(up.getAttribute('data-max-files'), 10) || 20); };
+    var maxBytes = function () { return Math.max(1048576, parseInt(up.getAttribute('data-max-bytes'), 10) || 8388608); };
+    var pickedText = picked ? picked.textContent : '';
+    var folderList = [];
+
+    // المجلد المختار: الجذر هو مجلد أقرب login.html، وإلا المجلد المختار نفسه؛ ما خارجه لا يُرسل
+    var folderPaths = function (files) {
+      var list = Array.prototype.slice.call(files).map(function (f) { return { file: f, path: String(f.webkitRelativePath || f.name).replace(/\\/g, '/') }; });
+      var best = null;
+      list.forEach(function (x) { if (/(^|\/)login\.html?$/i.test(x.path) && (!best || x.path.split('/').length < best.split('/').length)) { best = x.path; } });
+      var root = best !== null ? best.replace(/[^\/]*$/, '') : (list.length && list[0].path.indexOf('/') > -1 ? list[0].path.split('/')[0] + '/' : '');
+      return list.filter(function (x) { return x.path.indexOf(root) === 0 && x.path.length > root.length; })
+        .map(function (x) { return { file: x.file, path: x.path.substr(root.length) }; });
+    };
+    var chosen = function () {
+      var list = Array.prototype.slice.call(filesIn.files || []).map(function (f) { return { file: f, path: '' }; });
+      return list.concat(folderList);
+    };
+    var describe = function () {
+      var list = chosen();
+      if (!picked) { return; }
+      if (!list.length) { picked.textContent = pickedText; return; }
+      var names = list.slice(0, 4).map(function (x) { return x.path || x.file.name; }).join(' · ');
+      picked.textContent = list.length > 4 ? names + ' … (' + list.length + ')' : names;
+    };
+    if (folderBtn && folderIn && 'webkitdirectory' in folderIn && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+      folderBtn.hidden = false;
+      folderBtn.addEventListener('click', function () { folderIn.click(); });
+      folderIn.addEventListener('change', function () {
+        folderList = folderPaths(folderIn.files || []);
+        filesIn.required = !folderList.length;
+        describe();
+      });
+    }
+    filesIn.addEventListener('change', describe);
+    if (drop) {
+      ['dragenter', 'dragover'].forEach(function (t) { drop.addEventListener(t, function () { drop.classList.add('is-over'); }); });
+      ['dragleave', 'drop'].forEach(function (t) { drop.addEventListener(t, function () { drop.classList.remove('is-over'); }); });
+    }
+
+    // دفعات: الملفات المضغوطة كل منها وحده، ثم الصفحات، ثم الباقي، بحد عدد الملفات والحجم في الطلب الواحد
+    var batches = function (list) {
+      var zips = [], pages = [], rest = [], out = [], cur = [], size = 0;
+      var per = Math.max(1, Math.min(maxFiles(), 40)), limit = maxBytes() * 0.8;
+      list.forEach(function (x) {
+        if (/\.zip$/i.test(x.file.name)) { zips.push(x); } else if (/\.html?$/i.test(x.file.name)) { pages.push(x); } else { rest.push(x); }
+      });
+      zips.forEach(function (x) { out.push([x]); });
+      pages.concat(rest).forEach(function (x) {
+        if (cur.length && (cur.length >= per || size + x.file.size > limit)) { out.push(cur); cur = []; size = 0; }
+        cur.push(x);
+        size += x.file.size;
+      });
+      if (cur.length) { out.push(cur); }
+      return out;
+    };
+
+    var busy = false;
+    var setBusy = function (on) {
+      busy = on;
+      $$('button', up).forEach(function (b) { b.disabled = on; });
+      if (progress) { progress.hidden = !on; }
+    };
+    var send = function (groups) {
+      var n = groups.length, i = 0, bar = $('[data-hp-bar]', up), count = $('[data-hp-count]', up);
+      setBusy(true);
+      var show = function () {
+        if (bar) { bar.style.transform = 'scaleX(' + (n ? i / n : 0) + ')'; }
+        if (count) { count.textContent = i + ' / ' + n; }
+      };
+      show();
+      var next = function () {
+        if (i >= n) {
+          location.href = location.pathname + '?tab=custom';
+          return;
+        }
+        var fd = new FormData();
+        fd.append('_token', CSRF);
+        fd.append('batch', String(i + 1));
+        fd.append('batches', String(n));
+        groups[i].forEach(function (x, k) {
+          fd.append('files[' + k + ']', x.file, x.file.name);
+          if (x.path) { fd.append('paths[' + k + ']', x.path); }
+        });
+        fetch(up.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': CSRF } })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (!d || !d.ok) {
+              if (window.SN) { SN.toast('error', (d && d.message) || 'تعذّر الرفع.'); }
+              setBusy(false);
+              return;
+            }
+            i++;
+            show();
+            next();
+          })['catch'](function () {
+            if (window.SN) { SN.toast('error', 'تعذّر الرفع.'); }
+            setBusy(false);
+          });
+      };
+      next();
+    };
+
+    up.addEventListener('submit', function (e) {
+      if (busy) { e.preventDefault(); return; }
+      var list = chosen();
+      if (!list.length) { return; }
+      var total = list.reduce(function (a, x) { return a + x.file.size; }, 0);
+      if (!folderList.length && list.length <= maxFiles() && total <= maxBytes() * 0.8) {
+        setTimeout(function () { setBusy(true); }, 0);
+        return;
+      }
+      e.preventDefault();
+      send(batches(list));
+    });
+  }
+
+  // ------------------------------------------------------------------
   // «صفحتي»: شاشة التحديد بالنقر
   // ------------------------------------------------------------------
   var picker = $('[data-hp-picker]');
@@ -131,9 +257,8 @@
   }
 
   // نسخة العرض: بلا سكربتات ولا معالجات، وكل حقل وزر يبلّغ عن النقر عليه
-  function render() {
-    var copy = new DOMParser().parseFromString(source, 'text/html');
-    var list = $$(CANDIDATES, copy.body);
+  // نسخة للعرض فقط: بلا سكربتات ولا إطارات ولا تحويل تلقائي ولا معالجات أحداث
+  function sanitize(copy) {
     $$('script, noscript, iframe, object, embed, base, meta[http-equiv]', copy).forEach(function (x) { x.parentNode.removeChild(x); });
     $$('*', copy).forEach(function (el) {
       for (var a = el.attributes.length - 1; a >= 0; a--) {
@@ -141,6 +266,12 @@
         if (/^on/i.test(at.name) || /^\s*javascript:/i.test(at.value) || at.name === 'target' || at.name === 'formaction') { el.removeAttribute(at.name); }
       }
     });
+  }
+
+  function render() {
+    var copy = new DOMParser().parseFromString(source, 'text/html');
+    var list = $$(CANDIDATES, copy.body);
+    sanitize(copy);
     // نماذج الصفحة نفسها لا ترسل شيئاً (تذهب إلى رابط يرد 204)
     $$('form', copy).forEach(function (f) { f.setAttribute('action', pickUrl); f.setAttribute('method', 'get'); });
     var extra = '';
@@ -233,7 +364,39 @@
       })['catch'](function () {});
   }
 
+  // معاينة صفحات المجلد الأخرى (بعد الدخول، الحالة، الخروج، الخطأ) في الإطار نفسه، للعرض فقط
+  var custPages = $('[data-hp-custom-pages]');
+  var pageView = 'login';
+  function markPage(pg) {
+    pageView = pg;
+    if (custPages) { $$('[data-page]', custPages).forEach(function (x) { x.classList.toggle('is-active', x.getAttribute('data-page') === pg); }); }
+  }
+  if (custPages) {
+    $$('[data-page]', custPages).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var pg = b.getAttribute('data-page');
+        markPage(pg);
+        stop();
+        if (steps) { steps.hidden = true; }
+        if (pg === 'login') {
+          step = 'done';
+          if (source !== null) { render(); }
+          return;
+        }
+        fetch(picker.getAttribute('data-source') + '?page=' + encodeURIComponent(pg), { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(json).then(function (d) {
+          if (!d || !d.ok || pageView !== pg) { return; }
+          var copy = new DOMParser().parseFromString(d.html, 'text/html');
+          sanitize(copy);
+          $$('a[href]', copy).forEach(function (a) { a.setAttribute('href', '#'); });
+          picker.setAttribute('sandbox', '');
+          picker.setAttribute('srcdoc', '<!DOCTYPE html>' + copy.documentElement.outerHTML);
+        })['catch'](function () {});
+      });
+    });
+  }
+
   function open() {
+    markPage('login');
     fetch(picker.getAttribute('data-source'), { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(json).then(function (d) {
       if (!d || !d.ok) { return null; }
       source = d.html;

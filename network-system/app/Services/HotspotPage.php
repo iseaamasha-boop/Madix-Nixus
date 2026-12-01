@@ -32,6 +32,20 @@ final class HotspotPage
     public const LOGO_MAX = 24 * 1024;
     public const UPLOAD_MAX = 300 * 1024;
 
+    /** رسائل جهاز MikroTik الإنجليزية الشائعة (errors.txt الافتراضي) وترجمتها: نمط => نص */
+    public const ERRORS = [
+        'invalid username or password' => 'رقم الكرت أو كلمة المرور غير صحيحة.',
+        'no more sessions are allowed' => 'الكرت مستخدم الآن على جهاز آخر.',
+        'uptime limit' => 'انتهى وقت الكرت.',
+        'traffic limit' => 'انتهى رصيد الكرت.',
+        'not allowed to log in from this mac' => 'الكرت مرتبط بجهاز آخر.',
+        'radius server is not responding' => 'الخدمة لا تستجيب الآن، حاول بعد قليل.',
+        'already authorizing' => 'جارٍ الدخول، انتظر لحظة.',
+        'challenge response' => 'أعد المحاولة.',
+        'no more free addresses|ip pool' => 'لا توجد عناوين متاحة الآن، حاول بعد قليل.',
+        'not logged in' => 'لم يتم تسجيل الدخول.',
+    ];
+
     public const BEGIN = '<!-- madix:begin -->';
     public const END = '<!-- madix:end -->';
 
@@ -422,11 +436,24 @@ final class HotspotPage
     /** ترجمة رسائل جهاز MikroTik الإنجليزية الشائعة (errors.txt الافتراضي) */
     private static function translateJs(): string
     {
-        return "var SN_TR=[[/invalid username or password/i,'رقم الكرت أو كلمة المرور غير صحيحة.'],[/no more sessions are allowed/i,'الكرت مستخدم الآن على جهاز آخر.'],"
-            . "[/uptime limit/i,'انتهى وقت الكرت.'],[/traffic limit/i,'انتهى رصيد الكرت.'],[/not allowed to log in from this mac/i,'الكرت مرتبط بجهاز آخر.'],"
-            . "[/radius server is not responding/i,'الخدمة لا تستجيب الآن، حاول بعد قليل.'],[/already authorizing/i,'جارٍ الدخول، انتظر لحظة.'],"
-            . "[/challenge response/i,'أعد المحاولة.'],[/no more free addresses|ip pool/i,'لا توجد عناوين متاحة الآن، حاول بعد قليل.'],[/not logged in/i,'لم يتم تسجيل الدخول.']];\n"
+        $pairs = [];
+        foreach (self::ERRORS as $pattern => $ar) {
+            $pairs[] = '[/' . $pattern . "/i,'" . $ar . "']";
+        }
+        return 'var SN_TR=[' . implode(',', $pairs) . "];\n"
             . "function snTr(s){for(var i=0;i<SN_TR.length;i++){if(SN_TR[i][0].test(s)){return SN_TR[i][1];}}return s;}\n";
+    }
+
+    /**
+     * رسالة جهاز MikroTik ($(error)) كما تظهر في صفحة الزبون تُستبدل بترجمتها حيث وُجدت في نص الصفحة
+     * (لا تمس السكربتات ولا الأنماط ولا الحقول). تحتاج SN_MT.error وsnTr.
+     */
+    private static function fixErrorJs(): string
+    {
+        return "(function(){var raw=window.SN_MT&&SN_MT.error;if(!raw){return;}var tr=snTr(raw);if(tr===raw){return;}\n"
+            . "function walk(n){for(var c=n.firstChild;c;c=c.nextSibling){if(c.nodeType===3){if(c.nodeValue.indexOf(raw)>-1){c.nodeValue=c.nodeValue.split(raw).join(tr);}}"
+            . "else if(c.nodeType===1&&!/^(SCRIPT|STYLE|TEXTAREA|NOSCRIPT|TEMPLATE)$/.test(c.nodeName)){walk(c);}}}\n"
+            . "if(document.body){walk(document.body);}})();\n";
     }
 
     private static function loginPage(array $c): string
@@ -847,14 +874,37 @@ CSS;
         if (str_starts_with($bytes, "\xEF\xBB\xBF")) {
             $bytes = substr($bytes, 3);
         }
+        $converted = false;
         if (!mb_check_encoding($bytes, 'UTF-8')) {
-            return ['ok' => false, 'error' => 'ترميز الصفحة ليس UTF-8.'];
+            $utf8 = self::fromArabicCharset($bytes);
+            if ($utf8 === null) {
+                return ['ok' => false, 'error' => 'ترميز الصفحة ليس UTF-8.'];
+            }
+            [$bytes, $converted] = [$utf8, true];
         }
         if (str_contains($bytes, "\0") || !preg_match('/<(html|body|form|input|head)\b/i', $bytes)) {
             return ['ok' => false, 'error' => 'الملف لا يبدو صفحة HTML.'];
         }
         // صفحة رُبطت سابقاً: الأصل هو ما بلا الكتلة
-        return ['ok' => true, 'html' => self::strip($bytes)];
+        return ['ok' => true, 'html' => self::strip($bytes), 'converted' => $converted];
+    }
+
+    /**
+     * صفحة بترميز عربي قديم معلن في رأسها (windows-1256 أو ISO-8859-6): تُحوَّل إلى UTF-8 ويُصحَّح الترميز المعلن.
+     * بلا إعلان لا تخمين: null.
+     */
+    public static function fromArabicCharset(string $bytes): ?string
+    {
+        $re = '/(<meta\b[^>]*?charset\s*=\s*["\']?\s*)(windows-1256|cp-?1256|iso-8859-6|arabic)\b/i';
+        if (!preg_match($re, $bytes, $m) || !function_exists('iconv')) {
+            return null;
+        }
+        $from = stripos($m[2], '8859') !== false || strtolower($m[2]) === 'arabic' ? 'ISO-8859-6' : 'WINDOWS-1256';
+        $utf8 = @iconv($from, 'UTF-8', $bytes);
+        if ($utf8 === false || !mb_check_encoding($utf8, 'UTF-8')) {
+            return null;
+        }
+        return (string) preg_replace($re, '${1}utf-8', $utf8);
     }
 
     /** الصفحة بلا كتلة الربط (الأصل بايتاً ببايت) */
@@ -906,7 +956,26 @@ CSS;
         return ($ads && !$hasAds ? "<div id=\"sn-ads\" data-sn-move></div>\n" : '')
             . self::mtScript(['linkLogin', 'linkOrig', 'chapId', 'chapChallenge', 'mac', 'ip', 'error'])
             . "<script src=\"sn-config.js\"></script>\n<script src=\"" . self::h(HotspotSdk::sdkName()) . "\"></script>\n"
-            . '<script>if(window.SNHotspot&&SNHotspot.auto){SNHotspot.auto(' . ($opts ? self::js($opts) : '') . ");}</script>\n";
+            . '<script>if(window.SNHotspot&&SNHotspot.auto){SNHotspot.auto(' . ($opts ? self::js($opts) : '') . ");}</script>\n"
+            . "<script>\n" . self::translateJs() . self::fixErrorJs() . "</script>\n";
+    }
+
+    /**
+     * كتلة صفحات الحالة (status.html وalogin.html وlogout.html): الوقت والرصيد المتبقي والباقة من النظام (SNHotspot.statusBox)،
+     * ومكان الإعلانات في صفحة الحالة إن لم يكن فيها.
+     */
+    public static function statusBlock(bool $ads, bool $hasAds): string
+    {
+        return ($ads && !$hasAds ? "<div id=\"sn-ads\" data-sn-move></div>\n" : '')
+            . self::mtScript(['username', 'mac'])
+            . "<script src=\"sn-config.js\"></script>\n<script src=\"" . self::h(HotspotSdk::sdkName()) . "\"></script>\n"
+            . "<script>if(window.SNHotspot&&SNHotspot.statusBox){SNHotspot.statusBox();}</script>\n";
+    }
+
+    /** كتلة error.html: رسالة جهاز MikroTik بالعربية في مكانها من الصفحة (بلا المكتبة) */
+    public static function errorBlock(): string
+    {
+        return self::mtScript(['error']) . "<script>\n" . self::translateJs() . self::fixErrorJs() . "</script>\n";
     }
 
     /** محدِّد CSS مقبول للحفظ (قصير، بلا رموز تكسر النص أو الصفحة) */

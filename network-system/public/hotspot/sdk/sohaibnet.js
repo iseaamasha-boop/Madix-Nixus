@@ -13,6 +13,10 @@
  *   SNHotspot.auto();                      يجد نموذج MikroTik وحقل الكود وكلمة المرور وحده
  *   SNHotspot.auto({ form: '#f', code: '#c', password: '#p', submit: '#go', error: '#msg' });
  *   أو من الصفحة قبل تحميل المكتبة: SN_CONFIG.auto = true;
+ *
+ * صفحات الحالة (status.html وalogin.html وlogout.html):
+ *   SNHotspot.statusBox();                 الوقت والرصيد المتبقي والباقة في #sn-time و#sn-data و#sn-plan و#sn-expires إن وُجدت،
+ *                                          وإلا في بطاقة صغيرة داخل حاوية الصفحة
  */
 (function (window, document) {
   'use strict';
@@ -593,6 +597,94 @@
     return autoState;
   }
 
+  // ------------------------------------------------------------------
+  // صفحات الحالة المربوطة (status / alogin / logout): الوقت والرصيد المتبقي والباقة من النظام.
+  // تُملأ عناصر الصفحة إن وُجدت (#sn-time و#sn-data و#sn-plan و#sn-expires أو [data-sn="time"]...)،
+  // وإلا تُضاف بطاقة صغيرة داخل حاوية الصفحة الرئيسية.
+  // ------------------------------------------------------------------
+  var boxStyled = false;
+  function boxStyle() {
+    if (boxStyled) { return; }
+    boxStyled = true;
+    var css = '.sn-status{box-sizing:border-box;max-width:360px;margin:14px auto;padding:4px 14px;border-radius:14px;background:#fff;color:#111827;'
+      + 'border:1px solid #e5e7eb;box-shadow:0 6px 20px rgba(15,23,42,.12);direction:rtl;text-align:right;font-size:14px;line-height:1.5}'
+      + '.sn-status div{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-box-pack:justify;-webkit-justify-content:space-between;justify-content:space-between;'
+      + '-webkit-box-align:center;-webkit-align-items:center;align-items:center;padding:9px 0;border-bottom:1px solid #f1f5f9}'
+      + '.sn-status div:last-child{border-bottom:0}.sn-status span{color:#6b7280}.sn-status b{margin-right:12px;font-weight:700;color:#111827}';
+    var tag = document.createElement('style');
+    tag.appendChild(document.createTextNode(css));
+    (document.head || document.documentElement).appendChild(tag);
+  }
+
+  function slotFor(name) {
+    return document.getElementById('sn-' + name) || q('[data-sn="' + name + '"]');
+  }
+
+  // حاوية الصفحة الرئيسية: أعمق عنصر وحيد تحت body (أو خلية جدول التخطيط في صفحات MikroTik القديمة)
+  function statusHome() {
+    var n = document.body;
+    for (var depth = 0; n && depth < 8; depth++) {
+      var kids = [], c;
+      for (c = n.firstChild; c; c = c.nextSibling) {
+        if (c.nodeType === 1 && !/^(SCRIPT|STYLE|LINK|META|NOSCRIPT|TEMPLATE|BR)$/.test(c.nodeName) && c.id !== 'sn-ads' && c.id !== 'sn-status' && shown(c)) { kids.push(c); }
+      }
+      if (kids.length !== 1) { break; }
+      var k = kids[0];
+      if (k.nodeName === 'TABLE' && k.rows && k.rows.length === 1 && k.rows[0].cells.length === 1) { n = k.rows[0].cells[0]; continue; }
+      if (!/^(DIV|MAIN|SECTION|ARTICLE|CENTER|TD)$/.test(k.nodeName)) { break; }
+      n = k;
+    }
+    return n || document.body;
+  }
+
+  function statusBox(o) {
+    o = o || {};
+    onReady(function () {
+      var home = null;
+      var ads = document.getElementById('sn-ads');
+      if (ads && ads.hasAttribute('data-sn-move')) { home = statusHome(); home.appendChild(ads); }
+      status({ username: o.username, mac: o.mac, onResult: function (r) {
+        if (o.onResult) { o.onResult(r); }
+        if (!r || !r.ok || !r.info) { return; }
+        var i = r.info, rows = [], own = false, k, f, slot;
+        var fields = [
+          ['time', 'الوقت المتبقي', i.remaining_time != null ? formatDuration(i.remaining_time) : ''],
+          ['data', 'الرصيد المتبقي', i.remaining_data != null ? formatBytes(i.remaining_data) : ''],
+          ['plan', 'الباقة', i.category || i.plan || ''],
+          ['expires', 'ينتهي', i.expires_at ? String(i.expires_at).substr(0, 16) : '']
+        ];
+        for (k = 0; k < fields.length; k++) {
+          f = fields[k];
+          slot = slotFor(f[0]);
+          if (slot) {
+            own = true;
+            if (f[2]) { slot.textContent = f[2]; reveal(slot); }
+          } else if (f[2]) {
+            rows.push(f);
+          }
+        }
+        if (own || !rows.length) { return; }
+        boxStyle();
+        var box = document.getElementById('sn-status');
+        if (!box) {
+          box = document.createElement('div');
+          box.id = 'sn-status';
+          home = home || statusHome();
+          if (ads && ads.parentNode === home) { home.insertBefore(box, ads); } else { home.appendChild(box); }
+        }
+        addClass(box, 'sn-status');
+        for (k = 0; k < rows.length; k++) {
+          var row = document.createElement('div'), l = document.createElement('span'), v = document.createElement('b');
+          l.appendChild(document.createTextNode(rows[k][1]));
+          v.appendChild(document.createTextNode(rows[k][2]));
+          row.appendChild(l);
+          row.appendChild(v);
+          box.appendChild(row);
+        }
+      } });
+    });
+  }
+
   // عنصر الإعلانات في الصفحة (<div id="sn-ads"></div>) يُملأ تلقائياً
   function autoAds() {
     var box = document.getElementById('sn-ads');
@@ -601,11 +693,12 @@
   if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', autoAds); } else { autoAds(); }
 
   window.SNHotspot = {
-    version: '1.3.0',
+    version: '1.4.0',
     config: cfg,
     login: login,
     auto: auto,
     status: status,
+    statusBox: statusBox,
     info: info,
     ads: ads,
     renderAds: renderAds,

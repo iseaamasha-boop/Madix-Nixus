@@ -8,7 +8,9 @@ declare(strict_types=1);
 
 use App\Core\Platform;
 use App\Core\Tenant;
+use App\Services\HotspotBundle;
 use App\Services\HotspotPage;
+use App\Services\HotspotPageDeploy;
 use App\Services\HotspotSdk;
 use Tests\Env;
 use Tests\Es5;
@@ -77,6 +79,53 @@ $runJob = static function (Tests\Http $h, array $t, array $res): array {
 
 /** أوامر /tool/fetch التي نفذها الجهاز */
 $fetches = static fn (array $state): array => array_values(array_map(static fn ($l) => [$l['args']['url'], $l['args']['dst-path']], array_filter($state['log'], static fn ($l) => $l['cmd'] === '/tool/fetch')));
+
+/** ملف zip بمدخلات [اسم => محتوى] (وخيارات: روابط رمزية، تشفير) */
+$zipOf = static function (string $file, array $entries, array $symlinks = [], array $encrypted = []): string {
+    @unlink($file);
+    $z = new ZipArchive();
+    $z->open($file, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+    foreach ($entries as $name => $content) {
+        $z->addFromString((string) $name, (string) $content);
+    }
+    foreach ($symlinks as $name => $target) {
+        $z->addFromString((string) $name, (string) $target);
+        $z->setExternalAttributesName((string) $name, ZipArchive::OPSYS_UNIX, (0120777 << 16));
+    }
+    foreach ($encrypted as $name => $content) {
+        $z->addFromString((string) $name, (string) $content);
+        $z->setEncryptionName((string) $name, ZipArchive::EM_AES_256, 'secret');
+    }
+    $z->close();
+    return $file;
+};
+
+/** صورة PNG صغيرة حقيقية */
+$png = static function (int $w = 2, int $h = 2, int $rgb = 0x2453d6): string {
+    $i = imagecreatetruecolor($w, $h);
+    imagefill($i, 0, 0, $rgb);
+    ob_start();
+    imagepng($i);
+    return (string) ob_get_clean();
+};
+
+/** مجلد صفحة زبون كامل كما يرفعه في ملف مضغوط (المسارات داخل «My Page/hotspot/») */
+$folder = static function () use ($png): array {
+    return [
+        'login.html' => "<!doctype html><html><head><meta charset=\"utf-8\"><link rel=\"stylesheet\" href=\"css/style.css\"></head><body><div class=\"card\"><img src=\"img/logo.png\" alt=\"\">"
+            . "<form name=\"login\" action=\"$(link-login-only)\" method=\"post\"><input name=\"username\"><input name=\"password\" type=\"password\"><button>دخول</button></form>"
+            . "$(if error)<p class=\"err\">$(error)</p>$(endif)</div></body></html>\n",
+        'status.html' => "<!doctype html><html><head><meta charset=\"utf-8\"><link rel=\"stylesheet\" href=\"css/style.css\"></head><body><div class=\"card\"><h1>$(username)</h1><p>$(uptime)</p><a href=\"$(link-logout)\">خروج</a></div></body></html>\n",
+        'alogin.html' => "<html><head><meta http-equiv=\"refresh\" content=\"2; url=$(link-redirect)\"></head><body><div class=\"card\">تم الاتصال</div></body></html>\n",
+        'logout.html' => "<html><body><div class=\"card\"><p>$(uptime)</p><a href=\"$(link-login)\">دخول</a></div></body></html>\n",
+        'error.html' => "<html><body><div class=\"card\"><p>$(error)</p></div></body></html>\n",
+        'redirect.html' => "$(if http-status == 302)Hotspot redirect$(endif)\n<html><head><meta http-equiv=\"refresh\" content=\"0; url=$(link-redirect)\"></head><body></body></html>\n",
+        'css/style.css' => "body{margin:0;background:#0b1020 url(../img/bg.png)}.card{max-width:360px;margin:40px auto}\n",
+        'img/logo.png' => $png(),
+        'img/bg.png' => $png(4, 4, 0x0b1020),
+        'xml/login.html' => "<html><!-- <WISPAccessGatewayParam/> --></html>\n",
+    ];
+};
 
 return [
     'the SDK is ES5 only: no fetch, async, =>, let, const, class (old Android browsers)' => static function (Env $env) use ($sdkFile): void {
@@ -224,12 +273,16 @@ return [
         T::status([403, 302, 419], $emp->post($t['path'] . '/hotspot/page/ready', ['template' => 'simple', 'name' => 'x']), 'save without permission');
         T::eq('dark', $env->db($t['db'])->query("SELECT template FROM hotspot_pages WHERE mode = 'ready'")->fetchColumn(), 'nothing changed by the employee');
     },
-    'migration 24 adds the two tables only, twice safely' => static function (Env $env): void {
+    'migrations 24 and 25 add the hotspot page tables and columns only, twice safely' => static function (Env $env): void {
         $t = $env->tenant('hpm', 3, 10);
         $pdo = $env->db($t['db']);
         $before = $pdo->query('SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchAll(PDO::FETCH_COLUMN);
-        T::ok(in_array('hotspot_pages', $before, true) && in_array('hotspot_page_deploys', $before, true), 'new network has the tables');
+        T::ok(in_array('hotspot_pages', $before, true) && in_array('hotspot_page_deploys', $before, true) && in_array('hotspot_page_files', $before, true), 'new network has the tables');
+        $cols = static fn (): array => $pdo->query("SELECT column_name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'hotspot_page_deploys'")->fetchAll(PDO::FETCH_COLUMN);
+        T::ok(in_array('files', $cols(), true) && in_array('originals', $cols(), true), 'deploy record has files and originals');
         $cards = (int) $pdo->query('SELECT COUNT(*) FROM cards')->fetchColumn();
+        // شبكة على الإصدار 23: بلا الجداول الثلاثة
+        $pdo->exec('DROP TABLE hotspot_page_files');
         $pdo->exec('DROP TABLE hotspot_page_deploys');
         $pdo->exec('DROP TABLE hotspot_pages');
         $pdo->exec("UPDATE settings SET `value` = '23' WHERE `key` = 'app.schema_version'");
@@ -241,10 +294,27 @@ return [
         }
         $after = $pdo->query('SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchAll(PDO::FETCH_COLUMN);
         T::eq([], array_values(array_diff($before, $after)), 'nothing removed');
-        T::eq([], array_values(array_diff($after, $before)), 'only the two tables re-added');
+        T::eq([], array_values(array_diff($after, $before)), 'only the three tables re-added');
+        // شبكة على الإصدار 24 (نشرت صفحتها قبل هذا التحديث): الخطوة 25 تضيف الجدول والعمودين فقط وتبقي السجل
+        $pdo->exec('DROP TABLE hotspot_page_files');
+        $pdo->exec('ALTER TABLE hotspot_page_deploys DROP COLUMN files, DROP COLUMN originals');
+        $rid = (int) $pdo->query('SELECT id FROM routers ORDER BY id LIMIT 1')->fetchColumn();
+        $pdo->exec("INSERT INTO hotspot_page_deploys (router_id, mode, dir, old_dirs, original, page_hash, status, created_at) VALUES ($rid, 'custom', 'hotspot', '[]', '<html>old</html>', 'abc', 'deployed', NOW())");
+        $pdo->exec("UPDATE settings SET `value` = '24' WHERE `key` = 'app.schema_version'");
+        for ($i = 0; $i < 2; $i++) {
+            Tenant::enter(Platform::tenantBySlug($t['slug']));
+            App\Core\Migrator::reset();
+            App\Core\Migrator::run();
+            Tenant::leave();
+        }
+        T::ok(in_array('files', $cols(), true) && in_array('originals', $cols(), true), 'step 25 adds the two columns');
+        T::eq('<html>old</html>', (string) $pdo->query('SELECT original FROM hotspot_page_deploys ORDER BY id DESC LIMIT 1')->fetchColumn(), 'deploy record of the previous version kept');
+        $again = $pdo->query('SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()')->fetchAll(PDO::FETCH_COLUMN);
+        T::eq([[], []], [array_values(array_diff($before, $again)), array_values(array_diff($again, $before))], 'tables as on a new network');
         T::eq((string) App\Core\Migrator::VERSION, (string) $pdo->query("SELECT `value` FROM settings WHERE `key` = 'app.schema_version'")->fetchColumn());
         T::eq($cards, (int) $pdo->query('SELECT COUNT(*) FROM cards')->fetchColumn(), 'no data lost');
-        T::eq('24', (string) App\Core\Migrator::VERSION);
+        T::eq('25', (string) App\Core\Migrator::VERSION);
+        $pdo->exec('DELETE FROM hotspot_page_deploys');
     },
 
     // ---------------------------------------------------------------- «اربط صفحتي»
@@ -349,6 +419,268 @@ return [
         $l = $h->get($t['path'] . '/hotspot/page/custom/download/linked');
         T::eq(substr($orig, 3), HotspotPage::strip($l['body']), 'linked = original + block');
         T::contains(trim(HotspotPage::js('form[name="login"] input[name="username"]'), '"'), $l['body'], 'saved selector in the page (JS-escaped)');
+    },
+    // ---------------------------------------------------------------- «صفحتي» مجلداً كاملاً
+    'my folder from a zip: root found, junk and system files left out, unsafe entries refused, page names unified' => static function (Env $env) use ($zipOf, $folder): void {
+        $t = $env->tenant('a');
+        Tenant::enter(Platform::tenantBySlug($t['slug']));
+        try {
+            $f = $folder();
+            $entries = [];
+            foreach ($f as $p => $c) {
+                $entries['My Page/hotspot/' . ($p === 'login.html' ? 'Login.HTM' : $p)] = ($p === 'login.html' ? "\xEF\xBB\xBF" : '') . $c;
+            }
+            $entries += [
+                'My Page/hotspot/sn-config.js' => 'old', 'My Page/hotspot/' . HotspotSdk::sdkName() => 'old sdk', 'My Page/hotspot/sohaibnet.js' => 'old sdk',
+                'My Page/hotspot/login.orig.html' => '<html>x</html>', 'My Page/hotspot/.DS_Store' => 'x', '__MACOSX/My Page/hotspot/._login.html' => 'x',
+                'My Page/hotspot/.git/config' => 'x', 'My Page/readme.txt' => 'outside', 'My Page/hotspot/../../../evil.html' => '<html>evil</html>',
+                'My Page/hotspot/tool.exe' => 'MZ', 'My Page/hotspot/img/fake.png' => 'not an image', 'My Page/hotspot/big.js' => str_repeat('a', HotspotBundle::FILE_MAX + 1),
+            ];
+            $z = HotspotBundle::unzip($zipOf($env->dir . '/folder.zip', $entries, ['My Page/hotspot/link.png' => '/etc/passwd']));
+            T::ok($z['ok'], 'unzipped');
+            $paths = array_column($z['items'], 'path');
+            T::ok(in_array('Login.HTM', $paths, true) && in_array('css/style.css', $paths, true) && in_array('xml/login.html', $paths, true), 'paths relative to the folder of login.html');
+            foreach ($paths as $p) {
+                T::ok(!str_contains($p, 'My Page') && !str_contains($p, '..') && !str_contains($p, '__MACOSX') && !str_contains($p, '.git') && $p !== '.DS_Store', 'no junk or unsafe path: ' . $p);
+            }
+            $why = static fn (array $skipped, string $path): string => (string) (array_column($skipped, 1, 0)[$path] ?? '');
+            T::eq('خارج مجلد الصفحة', $why($z['skipped'], 'My Page/readme.txt'), 'file outside the page folder');
+            T::eq('رابط رمزي', $why($z['skipped'], 'My Page/hotspot/link.png'), 'symbolic link refused');
+            T::eq('أكبر من 2MB', $why($z['skipped'], 'My Page/hotspot/big.js'), 'big file refused before reading it');
+            T::ok(in_array('مسار غير مقبول', array_column($z['skipped'], 1), true), 'zip slip refused');
+            $items = array_map(static fn (array $it): array => ['path' => $it['path'], 'name' => basename($it['path']), 'bytes' => $it['bytes'], 'origin' => 'zip'], $z['items']);
+            $in = HotspotBundle::intake($items);
+            $keys = array_keys($in['files']);
+            sort($keys);
+            $want = array_keys($f);
+            sort($want);
+            T::eq($want, $keys, 'the folder exactly: pages, styles, images and the xml folder');
+            T::eq($f['login.html'], $in['files']['login.html']['bytes'], 'Login.HTM became login.html, BOM removed, bytes kept');
+            T::eq('ينشره النظام', $why($in['skipped'], 'sn-config.js'), 'sn-config.js comes from the system');
+            T::eq('ينشره النظام', $why($in['skipped'], HotspotSdk::sdkName()), 'the library comes from the system');
+            T::eq('ينشره النظام', $why($in['skipped'], 'login.orig.html'), 'login.orig.html comes from the system');
+            T::eq('نوع غير مقبول', $why($in['skipped'], 'tool.exe'), 'unknown type refused');
+            T::eq('صورة غير صالحة', $why($in['skipped'], 'img/fake.png'), 'a file named .png that is not an image refused');
+            // ملف مضغوط محمي، وتالف، وبلا ملفات صفحة، وأكبر من المسموح بعد فكّه
+            if (method_exists(ZipArchive::class, 'setEncryptionName')) {
+                $enc = HotspotBundle::unzip($zipOf($env->dir . '/enc.zip', ['login.html' => '<html></html>'], [], ['status.html' => '<html>s</html>']));
+                T::eq([false, 'الملف المضغوط محمي بكلمة مرور.'], [$enc['ok'], $enc['error'] ?? ''], 'encrypted zip');
+            }
+            file_put_contents($env->dir . '/bad.zip', random_bytes(300));
+            T::eq(false, HotspotBundle::unzip($env->dir . '/bad.zip')['ok'], 'not a zip');
+            T::eq(false, HotspotBundle::unzip($zipOf($env->dir . '/junk.zip', ['.DS_Store' => 'x', '__MACOSX/._a' => 'x']))['ok'], 'only junk');
+            $bomb = [];
+            for ($i = 0; $i < 5; $i++) {
+                $bomb['img/' . $i . '.png'] = str_repeat("\0", HotspotBundle::FILE_MAX - 10);
+            }
+            $b = HotspotBundle::unzip($zipOf($env->dir . '/bomb.zip', ['login.html' => '<html></html>'] + $bomb));
+            T::ok(filesize($env->dir . '/bomb.zip') < 200 * 1024 && $b['ok'] === false && str_contains($b['error'], '8MB'), 'small zip that unpacks to more than 8MB refused');
+        } finally {
+            Tenant::leave();
+        }
+    },
+    'files without a folder go where the pages point; broken links fixed; old Arabic encodings converted' => static function (Env $env) use ($folder): void {
+        $t = $env->tenant('a');
+        Tenant::enter(Platform::tenantBySlug($t['slug']));
+        try {
+            $f = $folder();
+            // ملفات منفردة بلا مجلد (من هاتف): الأنماط إلى حيث تشير الصفحة، وصور الأنماط من مكانها النهائي
+            $in = HotspotBundle::intake([
+                ['path' => null, 'name' => 'style.css', 'bytes' => $f['css/style.css']],
+                ['path' => null, 'name' => 'bg.png', 'bytes' => $f['img/bg.png']],
+                ['path' => null, 'name' => 'LOGO.png', 'bytes' => $f['img/logo.png']],
+                ['path' => null, 'name' => 'icon.png', 'bytes' => $f['img/logo.png']],
+            ]);
+            $out = HotspotBundle::arrange($in['files'], ['login.html' => $f['login.html']]);
+            $keys = array_keys($out);
+            sort($keys);
+            T::eq(['css/style.css', 'icon.png', 'img/bg.png', 'img/logo.png'], $keys, 'placed by the references (case-insensitive name), the rest at the root');
+            T::eq('file', $out['img/bg.png']['origin']);
+            // مسار معروف لا يشير إليه شيء واسمه مشار إليه في مكان آخر: يُنسخ إلى ذلك المكان (يُصلح الرابط)
+            $known = HotspotBundle::intake([['path' => 'images/logo.png', 'name' => 'logo.png', 'bytes' => $f['img/logo.png'], 'origin' => 'zip']]);
+            $out = HotspotBundle::arrange($known['files'], ['login.html' => $f['login.html']]);
+            T::ok(isset($out['images/logo.png'], $out['img/logo.png']), 'copied to the path the page points to, original path kept');
+            // المراجع: نسبية، ../، url()، srcset، بلا روابط خارجية ولا متغيرات MikroTik
+            $refs = HotspotBundle::references('sub/p.html', '<img src="../img/a.png?v=2#x"><img srcset="i/b.png 1x, i/c.png 2x"><a href="http://x.com/y.png"></a><img src="$(link-login)">'
+                . '<div style="background:url(\'bg/d.jpg\')"></div><link href="/css/e.css" rel="stylesheet"><script src="data:text/javascript,1"></script><img src="../../x.png">');
+            sort($refs);
+            T::eq(['css/e.css', 'img/a.png', 'sub/bg/d.jpg', 'sub/i/b.png', 'sub/i/c.png'], $refs, 'references resolved inside the folder only');
+            T::eq([], HotspotBundle::missing($f), 'nothing missing in a complete folder');
+            T::eq(['img/bg.png' => ['css/style.css']], HotspotBundle::missing(array_diff_key($f, ['img/bg.png' => 1])), 'missing file with who points to it');
+            // صفحة windows-1256 معلنة تتحوّل إلى UTF-8، وبلا إعلان تُرفض كما كانت
+            $legacy = iconv('UTF-8', 'WINDOWS-1256', '<html><head><meta http-equiv="Content-Type" content="text/html; charset=windows-1256"></head><body><p>شبكة النور</p></body></html>');
+            $acc = HotspotPage::acceptUpload('status.html', $legacy);
+            T::ok($acc['ok'] && $acc['converted'], 'windows-1256 page converted');
+            T::contains('شبكة النور', $acc['html']);
+            T::contains('charset=utf-8', $acc['html'], 'declared charset updated');
+            T::eq(false, HotspotPage::acceptUpload('status.html', iconv('UTF-8', 'WINDOWS-1256', '<html><body>شبكة</body></html>'))['ok'], 'undeclared non UTF-8 still refused');
+            T::eq(['ok' => false, 'error' => 'الملف فارغ.'], HotspotBundle::check('img/a.png', 'image', ''), 'empty file refused');
+            T::eq(null, HotspotBundle::cleanPath('a/../b.html'));
+            T::eq(null, HotspotBundle::cleanPath("a\0b.png"));
+            T::eq(null, HotspotBundle::cleanPath('C:\\evil\\x.html'));
+            T::eq('img/a b.png', HotspotBundle::cleanPath('\\img\\\\a b.png'), 'backslashes and doubled slashes');
+            T::eq('login.html', HotspotBundle::canonical('LOGIN.htm'));
+            T::eq('xml/Login.HTM', HotspotBundle::canonical('xml/Login.HTM'), 'only MikroTik pages at the root are renamed');
+        } finally {
+            Tenant::leave();
+        }
+    },
+    'linked pages: status, alogin and logout show the remaining time, error speaks Arabic, manual pages left alone, originals byte for byte' => static function (Env $env) use ($folder): void {
+        $t = $env->tenant('hpl', 3, 10);
+        Tenant::enter(Platform::tenantBySlug($t['slug']));
+        try {
+            $f = $folder();
+            $f['logout.html'] = "<html><body><script src=\"sn-config.js\"></script><script src=\"" . HotspotSdk::sdkName() . "\"></script><script>SNHotspot.status({onResult:function(){}});</script></body></html>\n";
+            HotspotPage::store('custom', ['original' => $f['login.html'], 'original_name' => 'login.html', 'original_from' => 'upload', 'settings' => json_encode(['show_ads' => true])]);
+            HotspotBundle::store(array_map(static fn (string $c): array => ['bytes' => $c, 'origin' => 'zip'], array_diff_key($f, ['login.html' => 1])), true);
+            $pub = HotspotBundle::published();
+            T::eq(array_keys($f), array_values(array_intersect(array_keys($f), array_keys($pub))), 'every file published');
+            foreach (['login.html', 'status.html', 'alogin.html', 'error.html'] as $p) {
+                T::ok($pub[$p]['linked'], $p . ' linked');
+                T::eq(1, substr_count($pub[$p]['content'], HotspotPage::BEGIN), $p . ': one block');
+                T::eq($f[$p], HotspotPage::strip($pub[$p]['content']), $p . ': page minus the block = original, byte for byte');
+                T::ok(strpos($pub[$p]['content'], HotspotPage::END) < stripos($pub[$p]['content'], '</body>'), $p . ': before </body>');
+                $blk = substr($pub[$p]['content'], (int) strpos($pub[$p]['content'], HotspotPage::BEGIN));
+                preg_match_all('/\$\(([^)\s]+)/', substr($blk, 0, (int) strpos($blk, HotspotPage::END)), $m);
+                T::eq([], array_values(array_diff(array_unique($m[1]), HotspotPage::SERVLET_VARS)), $p . ': the block writes only MikroTik variables');
+                foreach (Es5::inlineScripts($pub[$p]['content']) as $js) {
+                    if (str_contains($js, 'snD') || str_contains($js, 'SNHotspot') || str_contains($js, 'SN_TR')) {
+                        T::eq([], Es5::problems($js), $p . ': block script is ES5');
+                    }
+                }
+            }
+            T::contains('SNHotspot.statusBox()', $pub['status.html']['content'], 'status page shows the remaining time and data');
+            T::contains('SNHotspot.statusBox()', $pub['alogin.html']['content'], 'after-login page too');
+            T::contains('<div id="sn-ads" data-sn-move></div>', $pub['status.html']['content'], 'ads place on the status page');
+            T::notContains('sn-ads', $pub['alogin.html']['content'], 'no ads on the short after-login page');
+            T::contains("username:snD('$(username-esc)')", $pub['status.html']['content'], 'username from MikroTik');
+            T::contains('SN_TR', $pub['error.html']['content'], 'error page translates the MikroTik message');
+            T::notContains('<script src="sn-config.js">', $pub['error.html']['content'], 'error page needs no library');
+            T::contains('SN_TR', $pub['login.html']['content'], 'login page translates the message MikroTik writes in it');
+            T::ok(!$pub['logout.html']['linked'] && $pub['logout.html']['content'] === $f['logout.html'], 'a page linked by hand with SNHotspot.status is left as it is');
+            foreach (['redirect.html', 'css/style.css', 'img/logo.png', 'xml/login.html'] as $p) {
+                T::ok(!$pub[$p]['linked'] && $pub[$p]['content'] === $f[$p], $p . ' as it is');
+            }
+            T::eq(true, HotspotBundle::manual('status', $f['logout.html']));
+            T::eq(false, HotspotBundle::manual('status', $f['status.html']));
+            // الصفحات الثلاث فقط بالبطاقة: الصفحة المحقونة مرتين تبقى بكتلة واحدة
+            T::eq($pub['status.html']['content'], HotspotPage::inject($pub['status.html']['content'], HotspotPage::statusBlock(true, false)), 're-linking replaces the block');
+            // ترجمة الرسائل: الجدول نفسه في الصفحات الجاهزة وفي صفحات الزبون
+            $ready = HotspotPage::readyFiles(['template' => 'simple', 'name' => 'x', 'color' => '#2453d6', 'whatsapp' => '', 'show_prices' => false, 'show_ads' => false, 'logo' => '', 'bg' => '']);
+            preg_match('/var SN_TR=\[.*?\];/', $ready['error.html'], $a);
+            preg_match('/var SN_TR=\[.*?\];/', $pub['error.html']['content'], $b);
+            T::ok(($a[0] ?? '') !== '' && ($a[0] ?? '') === ($b[0] ?? ''), 'same translations as the ready pages');
+        } finally {
+            Tenant::leave();
+        }
+    },
+    'my folder over HTTP: zip replaces, files add by path, batches, previews with styles and images, downloads, deletes' => static function (Env $env) use ($zipOf, $folder, $png): void {
+        $t = $env->tenant('hpu', 3, 10);
+        $pdo = $env->db($t['db']);
+        $h = $env->owner('hpu');
+        $f = $folder();
+        $entries = [];
+        foreach ($f as $p => $c) {
+            $entries['hotspot/' . $p] = $c;
+        }
+        $zip = $zipOf($env->dir . '/up.zip', $entries + ['hotspot/sn-config.js' => 'old']);
+        $h->get($t['path'] . '/hotspot/page');
+        T::status(302, $h->upload($t['path'] . '/hotspot/page/custom', [], ['files[0]' => [$zip, 'my-page.zip', 'application/zip']]));
+        T::eq($f['login.html'], $pdo->query("SELECT original FROM hotspot_pages WHERE mode = 'custom'")->fetchColumn(), 'login.html from the zip');
+        $rows = $pdo->query('SELECT path, role, origin, content, size, sha1 FROM hotspot_page_files ORDER BY path')->fetchAll();
+        $byPath = array_column($rows, null, 'path');
+        T::eq(count($f) - 1, count($rows), 'every other file stored');
+        foreach ($f as $p => $c) {
+            if ($p !== 'login.html') {
+                T::ok(isset($byPath[$p]) && $byPath[$p]['content'] === $c && (int) $byPath[$p]['size'] === strlen($c) && $byPath[$p]['sha1'] === sha1($c), $p . ' stored byte for byte');
+            }
+        }
+        T::eq(['status', 'image', 'style'], [$byPath['status.html']['role'], $byPath['img/logo.png']['role'], $byPath['css/style.css']['role']], 'roles');
+        $settings = json_decode((string) $pdo->query("SELECT settings FROM hotspot_pages WHERE mode = 'custom'")->fetchColumn(), true);
+        T::eq(count($f), (int) $settings['report']['saved'], 'report: saved');
+        T::eq('sn-config.js', $settings['report']['skipped'][0][0] ?? '', 'report: system file not saved');
+        $page = $h->get($t['path'] . '/hotspot/page?tab=custom')['body'];
+        foreach (['css/style.css', 'img/logo.png', 'xml/login.html', 'مربوطة', 'الحالة', 'بعد الدخول', 'data-hp-folder-list'] as $s) {
+            T::contains($s, $page, 'folder list: ' . $s);
+        }
+        T::notContains('غير موجودة في المجلد', $page, 'nothing missing');
+        // ملف منفرد بلا مجلد: يُضاف إلى حيث تشير إليه الأنماط، ويستبدل الموجود بمساره
+        $newBg = $png(6, 6, 0xff0000);
+        file_put_contents($env->dir . '/bg.png', $newBg);
+        file_put_contents($env->dir . '/terms.html', "<html><body>الشروط</body></html>\n");
+        $h->get($t['path'] . '/hotspot/page');
+        T::status(302, $h->upload($t['path'] . '/hotspot/page/custom', [], ['files[0]' => [$env->dir . '/bg.png', 'bg.png', 'image/png'], 'files[1]' => [$env->dir . '/terms.html', 'terms.html', 'text/html']]));
+        T::eq($newBg, $pdo->query("SELECT content FROM hotspot_page_files WHERE path = 'img/bg.png'")->fetchColumn(), 'bg.png replaced at img/bg.png');
+        T::eq(0, (int) $pdo->query("SELECT COUNT(*) FROM hotspot_page_files WHERE path = 'bg.png'")->fetchColumn(), 'not left at the root');
+        T::eq(1, (int) $pdo->query("SELECT COUNT(*) FROM hotspot_page_files WHERE path = 'terms.html'")->fetchColumn(), 'other page added at the root');
+        T::eq(count($f), (int) $pdo->query('SELECT COUNT(*) FROM hotspot_page_files')->fetchColumn(), 'terms.html added, nothing else changed');
+        // على دفعات (المتصفح): الدفعة الأولى ترد JSON، والأخيرة تُبلغ بالمجموع؛ ومسارات المجلد المختار كما هي
+        file_put_contents($env->dir . '/a.css', '.a{}');
+        file_put_contents($env->dir . '/b.css', '.b{}');
+        $h->get($t['path'] . '/hotspot/page');
+        $one = $h->upload($t['path'] . '/hotspot/page/custom', ['batch' => '1', 'batches' => '2', 'paths[0]' => 'css/a.css'], ['files[0]' => [$env->dir . '/a.css', 'a.css', 'text/css']], ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest']);
+        T::eq(true, $one['json']['ok'] ?? null, 'batch 1 answers JSON');
+        $two = $h->upload($t['path'] . '/hotspot/page/custom', ['batch' => '2', 'batches' => '2', 'paths[0]' => 'css/sub/b.css'], ['files[0]' => [$env->dir . '/b.css', 'b.css', 'text/css']], ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest']);
+        T::ok(($two['json']['ok'] ?? false) && str_contains((string) ($two['json']['message'] ?? ''), '2'), 'last batch reports the total: ' . ($two['json']['message'] ?? ''));
+        T::eq(2, (int) $pdo->query("SELECT COUNT(*) FROM hotspot_page_files WHERE path IN ('css/a.css', 'css/sub/b.css') AND origin = 'folder'")->fetchColumn(), 'folder paths kept');
+        // ملف مضغوط تالف: رسالة واضحة ولا يتغير شيء
+        $before = (int) $pdo->query('SELECT COUNT(*) FROM hotspot_page_files')->fetchColumn();
+        file_put_contents($env->dir . '/broken.zip', 'PK' . random_bytes(100));
+        $h->get($t['path'] . '/hotspot/page');
+        $bad = $h->upload($t['path'] . '/hotspot/page/custom', [], ['files[0]' => [$env->dir . '/broken.zip', 'broken.zip', 'application/zip']], ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest']);
+        T::status(422, $bad, 'broken zip refused');
+        T::contains('broken.zip', (string) ($bad['json']['message'] ?? ''));
+        T::eq($before, (int) $pdo->query('SELECT COUNT(*) FROM hotspot_page_files')->fetchColumn(), 'nothing changed');
+        // المعاينة: الصفحة بقيم تجريبية والأنماط والصور مضمّنة، وصفحة غير موجودة 404
+        $src = $h->ajax('GET', $t['path'] . '/hotspot/page/custom/source?page=status');
+        T::ok(($src['json']['ok'] ?? false), 'status preview');
+        T::contains('<style>body{margin:0;background:#0b1020 url("data:image/png;base64,', $src['json']['html'] ?? '', 'stylesheet and its image inlined');
+        T::contains('d0012345', $src['json']['html'] ?? '', 'sample MikroTik values');
+        $login = $h->ajax('GET', $t['path'] . '/hotspot/page/custom/source');
+        T::contains('src="data:image/png;base64,', $login['json']['html'] ?? '', 'login preview shows the logo');
+        T::ok(isset($login['json']['detect']['form']), 'picker data kept for login');
+        T::status(404, $h->ajax('GET', $t['path'] . '/hotspot/page/custom/source?page=radvert'), 'page not in the folder');
+        // التنزيل: ملف واحد كما رُفع (معزول)، والمجلد مضغوطاً أصلاً ومربوطاً
+        $id = (int) $pdo->query("SELECT id FROM hotspot_page_files WHERE path = 'status.html'")->fetchColumn();
+        $one = $h->get($t['path'] . '/hotspot/page/custom/file/' . $id);
+        T::eq($f['status.html'], $one['body'], 'file download as uploaded');
+        T::contains('attachment', $one['headers']['content-disposition'] ?? '');
+        T::contains('sandbox', $one['headers']['content-security-policy'] ?? '');
+        foreach (['orig' => false, 'linked' => true] as $which => $isLinked) {
+            $res = $h->get($t['path'] . '/hotspot/page/custom/zip/' . $which);
+            T::status(200, $res);
+            file_put_contents($env->dir . '/dl.zip', $res['body']);
+            $z = new ZipArchive();
+            T::eq(true, $z->open($env->dir . '/dl.zip'), $which . ' zip opens');
+            T::eq($f['img/logo.png'], $z->getFromName('img/logo.png'), $which . ': image as uploaded');
+            $status = (string) $z->getFromName('status.html');
+            T::eq($isLinked, str_contains($status, HotspotPage::BEGIN), $which . ': status.html ' . ($isLinked ? 'linked' : 'original'));
+            T::eq($isLinked, $z->locateName($t['slug'] . '.js') !== false, $which . ': library under the network name');
+            $z->close();
+        }
+        // حذف ملف، ثم ملف مضغوط بلا login.html يستبدل الملفات الأخرى ويبقي login.html
+        $h->get($t['path'] . '/hotspot/page');
+        T::status(302, $h->post($t['path'] . '/hotspot/page/custom/file/' . $id . '/delete'));
+        T::eq(0, (int) $pdo->query("SELECT COUNT(*) FROM hotspot_page_files WHERE path = 'status.html'")->fetchColumn(), 'file deleted');
+        $h->get($t['path'] . '/hotspot/page');
+        T::status(302, $h->upload($t['path'] . '/hotspot/page/custom', [], ['files[0]' => [$zipOf($env->dir . '/assets.zip', ['error.html' => $f['error.html'], 'img/logo.png' => $f['img/logo.png']]), 'assets.zip', 'application/zip']]));
+        $left = $pdo->query('SELECT path FROM hotspot_page_files ORDER BY path')->fetchAll(PDO::FETCH_COLUMN);
+        T::eq(['error.html', 'img/logo.png'], $left, 'zip replaced the other files');
+        T::eq($f['login.html'], $pdo->query("SELECT original FROM hotspot_pages WHERE mode = 'custom'")->fetchColumn(), 'login.html kept');
+        T::contains('غير موجودة في المجلد', $h->get($t['path'] . '/hotspot/page?tab=custom')['body'], 'missing styles shown');
+        // حذف الكل
+        $h->get($t['path'] . '/hotspot/page');
+        T::status(302, $h->post($t['path'] . '/hotspot/page/custom/delete'));
+        T::eq(0, (int) $pdo->query("SELECT COUNT(*) FROM hotspot_pages WHERE mode = 'custom'")->fetchColumn() + (int) $pdo->query('SELECT COUNT(*) FROM hotspot_page_files')->fetchColumn(), 'my page deleted');
+        foreach (['hotspot.page.upload', 'hotspot.page.file_delete', 'hotspot.page.delete'] as $a) {
+            T::ok((int) $pdo->query("SELECT COUNT(*) FROM audit_log WHERE action = '$a'")->fetchColumn() >= 1, 'audit: ' . $a);
+        }
+        // صلاحية: موظف بلا hotspot.manage لا يرفع ولا يحذف
+        $env->employee('hpu', 'hpviewer', 'ViewPass123', ['routers.view']);
+        $v = $env->owner('hpu', ['hpviewer', 'ViewPass123']);
+        $v->get($t['path'] . '/routers');
+        T::status(403, $v->upload($t['path'] . '/hotspot/page/custom', [], ['files[0]' => [$zip, 'my-page.zip', 'application/zip']]), 'upload needs hotspot.manage');
+        T::eq(0, (int) $pdo->query('SELECT COUNT(*) FROM hotspot_page_files')->fetchColumn(), 'nothing stored');
     },
     // ---------------------------------------------------------------- النشر والاسترجاع
     'deploy the ready page on every MikroTik: fetch from the system, html-directory switched last, walled garden, restore puts it back' => static function (Env $env) use ($fakeRouter, $addRouter, $runJob, $fetches): void {
@@ -531,6 +863,235 @@ return [
             $h->get($t['path'] . '/hotspot/page');
             $res = $h->post($t['path'] . '/hotspot/page/deploy', ['mode' => 'ready', 'routers' => [$other + 100000]]);
             T::notContains('/jobs/', $res['location'], 'no job for routers outside this network');
+        } finally {
+            $stop();
+        }
+    },
+    'deploy my whole folder: files in the customer folder, pages linked, login.html last, unchanged files not sent again, restore brings every original back' => static function (Env $env) use ($fakeRouter, $addRouter, $runJob, $fetches, $zipOf, $folder, $png): void {
+        $t = $env->tenant('hpf', 3, 10);
+        $pdo = $env->db($t['db']);
+        $pdo->exec('UPDATE routers SET is_active = 0');
+        $f = $folder();
+        $entries = [];
+        foreach ($f as $p => $c) {
+            $entries['hotspot/' . $p] = $c;
+        }
+        [$port, $read, $write, $stop] = $fakeRouter($env, [
+            'servers' => [['.id' => '*1', 'name' => 'hs', 'profile' => 'p1', 'interface' => 'bridge']],
+            'profiles' => [['.id' => '*1', 'name' => 'p1', 'html-directory' => 'hotspot', 'html-directory-override' => '']],
+            'files' => ['hotspot' => ['type' => 'directory', 'contents' => ''], 'hotspot/login.html' => ['type' => 'file', 'contents' => base64_encode('<html>old login</html>')],
+                'hotspot/status.html' => ['type' => 'file', 'contents' => base64_encode('<html>old status</html>')], 'hotspot/md5.js' => ['type' => 'file', 'contents' => base64_encode('function hexMD5(){}')]],
+        ]);
+        try {
+            $r = $addRouter($pdo, 'hp-folder', $port);
+            $h = $env->owner('hpf');
+            $h->get($t['path'] . '/hotspot/page');
+            T::status(302, $h->upload($t['path'] . '/hotspot/page/custom', [], ['files[0]' => [$zipOf($env->dir . '/deploy.zip', $entries), 'deploy.zip', 'application/zip']]));
+            $h->get($t['path'] . '/hotspot/page');
+            $job = $runJob($h, $t, $h->post($t['path'] . '/hotspot/page/deploy', ['mode' => 'custom', 'routers' => [$r['id']]]));
+            T::eq(['done', 0], [$job['status'] ?? null, (int) ($job['errors'] ?? -1)], implode(' | ', $job['log'] ?? []));
+            $st = $read();
+            Tenant::enter(Platform::tenantBySlug($t['slug']));
+            $pub = HotspotBundle::published();
+            Tenant::leave();
+            foreach ($pub as $p => $x) {
+                T::eq($x['content'], base64_decode($st['files']['hotspot/' . $p]['contents'] ?? ''), 'on the device: ' . $p . ($x['linked'] ? ' (linked)' : ''));
+            }
+            T::eq($f['login.html'], base64_decode($st['files']['hotspot/login.orig.html']['contents']), 'login.orig.html');
+            T::ok(isset($st['files']['hotspot/' . $t['slug'] . '.js'], $st['files']['hotspot/sn-config.js']), 'library and config beside the pages');
+            T::eq('function hexMD5(){}', base64_decode($st['files']['hotspot/md5.js']['contents']), 'files not in the folder stay as they were');
+            $order = array_column($fetches($st), 1);
+            T::eq('hotspot/login.html', end($order), 'login.html is the last file');
+            T::ok(array_search('hotspot/img/logo.png', $order, true) < array_search('hotspot/' . $t['slug'] . '.js', $order, true)
+                && array_search('hotspot/' . $t['slug'] . '.js', $order, true) < array_search('hotspot/status.html', $order, true), 'styles and images, then the library, then the pages');
+            foreach ($fetches($st) as [$url]) {
+                T::ok(preg_match('#/hotspot/page/files/' . $r['router_key'] . '/(b|l)-[a-f0-9]{40}$|/hotspot/sdk/#', $url) === 1, 'content-addressed URL: ' . $url);
+            }
+            T::eq('hotspot', $read()['profiles'][0]['html-directory'], 'html-directory unchanged in this mode');
+            $rec = $pdo->query('SELECT * FROM hotspot_page_deploys WHERE router_id = ' . (int) $r['id'] . ' ORDER BY id DESC LIMIT 1')->fetch();
+            T::eq(['deployed', 'custom'], [$rec['status'], $rec['mode']]);
+            $orig = json_decode((string) $rec['originals'], true);
+            T::eq(['alogin.html', 'error.html', 'status.html'], array_values(array_intersect(['alogin.html', 'error.html', 'status.html'], array_keys($orig))), 'originals kept for restore');
+            T::eq($f['status.html'], $orig['status.html'] ?? null);
+            T::eq(count($pub) + 1, count(json_decode((string) $rec['files'], true)), 'every file in the record (and login.orig.html)');
+            // إعادة النشر: الملفات التي لم تتغير ولا تزال على الجهاز بحجمها لا تُنزَّل من جديد، والصفحات المربوطة تُنزَّل دائماً
+            $write(['log' => []]);
+            $h->get($t['path'] . '/hotspot/page');
+            $runJob($h, $t, $h->post($t['path'] . '/hotspot/page/deploy', ['mode' => 'custom', 'routers' => [$r['id']]]));
+            $again = $fetches($read());
+            T::eq([], array_values(array_filter($again, static fn ($x) => str_contains($x[0], '/b-') && $x[1] !== 'hotspot/login.orig.html')), 'unchanged files not sent again');
+            T::eq(5, count(array_filter($again, static fn ($x) => str_contains($x[0], '/l-'))), 'the five linked pages sent again');
+            // ملف تغيّر: هو وحده يُنزَّل
+            file_put_contents($env->dir . '/style.css', 'body{color:red}');
+            $h->get($t['path'] . '/hotspot/page');
+            $h->upload($t['path'] . '/hotspot/page/custom', [], ['files[0]' => [$env->dir . '/style.css', 'style.css', 'text/css']]);
+            $write(['log' => []]);
+            $h->get($t['path'] . '/hotspot/page');
+            $runJob($h, $t, $h->post($t['path'] . '/hotspot/page/deploy', ['mode' => 'custom', 'routers' => [$r['id']]]));
+            $assets = array_values(array_filter($fetches($read()), static fn ($x) => str_contains($x[0], '/b-') && $x[1] !== 'hotspot/login.orig.html'));
+            T::eq([['hotspot/css/style.css']], array_map(static fn ($x) => [$x[1]], $assets), 'only the changed file sent');
+            T::eq('body{color:red}', base64_decode($read()['files']['hotspot/css/style.css']['contents']), 'new style on the device');
+            // الاسترجاع: كل صفحة مربوطة تعود إلى أصلها، والملفات الأخرى كما هي
+            $h->get($t['path'] . '/hotspot/page');
+            T::eq('done', $runJob($h, $t, $h->post($t['path'] . '/hotspot/page/restore', ['routers' => [$r['id']]]))['status'] ?? null);
+            $st = $read();
+            foreach (['login.html', 'status.html', 'alogin.html', 'error.html'] as $p) {
+                T::eq($f[$p], base64_decode($st['files']['hotspot/' . $p]['contents']), 'restored original: ' . $p);
+            }
+            T::eq($f['img/logo.png'], base64_decode($st['files']['hotspot/img/logo.png']['contents']), 'images stay');
+            // التبديل إلى الصفحة الجاهزة يعيد الأصول أولاً، والاسترجاع بعدها يعيد المجلد
+            Tenant::enter(Platform::tenantBySlug($t['slug']));
+            try {
+                T::ok(HotspotPageDeploy::deploy($r, 'custom')['ok'], 'custom again');
+                T::ok(str_contains(base64_decode($read()['files']['hotspot/status.html']['contents']), HotspotPage::BEGIN), 'status.html linked again');
+                T::ok(HotspotPageDeploy::deploy($r, 'ready')['ok'], 'switch to ready');
+                $st = $read();
+                T::eq($f['status.html'], base64_decode($st['files']['hotspot/status.html']['contents']), 'originals back before the switch');
+                T::eq('madix-page', $st['profiles'][0]['html-directory']);
+                T::ok(HotspotPageDeploy::restore($r)['ok']);
+                T::eq('hotspot', $read()['profiles'][0]['html-directory'], 'customer folder served again');
+            } finally {
+                Tenant::leave();
+            }
+            // تبويب الهوتسبوت في صفحة الجهاز: الخوادم وملفات المجلد والحالة، وأزرار النشر لمن يملك hotspot.manage فقط
+            $tab = $h->ajax('GET', $t['path'] . '/routers/' . $r['id'] . '?tab=hotspot&fragment=1');
+            $html = (string) ($tab['json']['html'] ?? '');
+            T::ok($tab['json']['ok'] ?? false, 'hotspot tab loads from the device');
+            foreach (['خوادم الهوتسبوت', 'bridge', 'hotspot', 'css/style.css', 'img/logo.png', 'md5.js', 'login.orig.html', 'ربط النظام', $t['slug'] . '.js', '/hotspot/page/deploy', 'نشر صفحتي', 'تعديل الصفحة'] as $s) {
+                T::contains($s, $html, 'hotspot tab: ' . $s);
+            }
+            $page = $h->get($t['path'] . '/routers/' . $r['id'] . '?tab=hotspot')['body'];
+            T::contains('data-tabs-prev', $page, 'section arrows');
+            T::contains('data-tabs-next', $page);
+            T::contains('class="panel router-tabs is-bare"', $page, 'hotspot tab full width on phones');
+            T::contains('class="panel router-tabs is-card"', $h->get($t['path'] . '/routers/' . $r['id'] . '?tab=active')['body'], 'tables in one card');
+            T::ok(strpos($page, '?tab=overview') < strpos($page, '?tab=hotspot') && strpos($page, '?tab=hotspot') < strpos($page, '?tab=active'), 'hotspot is the second section');
+            $env->employee('hpf', 'hpview', 'ViewPass123', ['routers.view']);
+            $v = $env->owner('hpf', ['hpview', 'ViewPass123']);
+            $vt = (string) ($v->ajax('GET', $t['path'] . '/routers/' . $r['id'] . '?tab=hotspot&fragment=1')['json']['html'] ?? '');
+            T::contains('خوادم الهوتسبوت', $vt, 'viewer sees the hotspot');
+            T::notContains('/hotspot/page/deploy', $vt, 'viewer has no deploy buttons');
+        } finally {
+            $stop();
+        }
+    },
+    'deploy resumes across steps one file at a time; a page changed mid-way fails cleanly and the device keeps its page' => static function (Env $env) use ($fakeRouter, $addRouter, $folder): void {
+        $t = $env->tenant('hpr', 3, 10);
+        $pdo = $env->db($t['db']);
+        [$port, $read, $write, $stop] = $fakeRouter($env, [
+            'servers' => [['.id' => '*1', 'name' => 'hs', 'profile' => 'p1']],
+            'profiles' => [['.id' => '*1', 'name' => 'p1', 'html-directory' => 'hotspot', 'html-directory-override' => '']],
+            'files' => ['hotspot/login.html' => ['type' => 'file', 'contents' => base64_encode('<html>customer</html>')]],
+        ]);
+        try {
+            $r = $addRouter($pdo, 'hp-steps', $port);
+            Tenant::enter(Platform::tenantBySlug($t['slug']));
+            try {
+                $f = $folder();
+                HotspotPage::store('custom', ['original' => $f['login.html'], 'original_name' => 'login.html', 'original_from' => 'upload', 'settings' => json_encode(['show_ads' => true])]);
+                HotspotBundle::store(array_map(static fn (string $c): array => ['bytes' => $c, 'origin' => 'zip'], array_diff_key($f, ['login.html' => 1])), true);
+                // المهلة انتهت قبل البدء: ملف واحد في كل خطوة، والسياق يحمل الموضع
+                $ctx = null;
+                $seen = [];
+                for ($i = 0; $i < 100; $i++) {
+                    $res = HotspotPageDeploy::deployStep($r, 'custom', null, $ctx, microtime(true) - 1);
+                    if ($res['done']) {
+                        break;
+                    }
+                    $seen[] = $res['progress'][0];
+                    $ctx = $res['ctx'];
+                }
+                T::ok($res['ok'], 'finished: ' . $res['message']);
+                $n = count($ctx['ops']);
+                T::eq(range(1, $n - 1), $seen, 'one file per step (' . $n . ' files)');
+                T::eq(1, (int) $pdo->query("SELECT COUNT(*) FROM hotspot_page_deploys WHERE status = 'deployed'")->fetchColumn(), 'one record for the whole deploy');
+                // صفحة تتغير بعد التخطيط: رابطها القديم لم يعد يُخدم، فيفشل النشر بسبب واضح ولا يصل login.html الجديد
+                $before = $read()['files']['hotspot/login.html']['contents'];
+                $res = HotspotPageDeploy::deployStep($r, 'custom', null, null, microtime(true) - 1);
+                T::eq(false, $res['done'], 'first step only');
+                $new = str_replace('<h1>', '<h1 class="x">', $f['status.html']);
+                $pdo->prepare("UPDATE hotspot_page_files SET content = ?, sha1 = ?, size = ? WHERE path = 'status.html'")->execute([$new, sha1($new), strlen($new)]);
+                $ctx = $res['ctx'];
+                do {
+                    $res = HotspotPageDeploy::deployStep($r, 'custom', null, $ctx, microtime(true) - 1);
+                    $ctx = $res['ctx'] ?? null;
+                } while (!$res['done']);
+                T::eq(false, $res['ok'], 'failed: ' . $res['message']);
+                T::eq($before, $read()['files']['hotspot/login.html']['contents'], 'login.html on the device not replaced');
+                T::eq('failed', (string) $pdo->query('SELECT status FROM hotspot_page_deploys ORDER BY id DESC LIMIT 1')->fetchColumn());
+                T::eq('deployed', HotspotPageDeploy::active((int) $r['id'])['status'] ?? null, 'a failed attempt does not hide the deploy before it');
+                // النشر من جديد ينجح، والاسترجاع يعيد أصل الصفحة الأولى
+                T::ok(HotspotPageDeploy::deploy($r, 'custom')['ok'], 'deploy again');
+                T::ok(HotspotPageDeploy::restore($r)['ok'], 'restore');
+                T::eq($new, base64_decode($read()['files']['hotspot/status.html']['contents']), 'status.html original back');
+            } finally {
+                Tenant::leave();
+            }
+            // العملية الخلفية تستأنف على الخطوات حتى تنتهي
+            $h = $env->owner('hpr');
+            $h->get($t['path'] . '/hotspot/page');
+            $res = $h->post($t['path'] . '/hotspot/page/deploy', ['mode' => 'custom', 'routers' => [$r['id']]]);
+            preg_match('#/jobs/(\d+)#', $res['location'], $m);
+            $job = (int) ($m[1] ?? 0);
+            Tenant::enter(Platform::tenantBySlug($t['slug']));
+            try {
+                $row = null;
+                for ($i = 0; $i < 60; $i++) {
+                    $row = App\Services\JobRunner::step($job, 0.0);
+                    if (in_array($row['status'] ?? '', ['done', 'failed'], true)) {
+                        break;
+                    }
+                }
+                $state = json_decode((string) $row['state'], true);
+                T::eq(['done', 0], [$row['status'], (int) $row['errors']], implode(' | ', $state['log'] ?? []));
+                T::ok(count(array_filter($state['log'], static fn ($l) => str_contains($l, '… hp-steps: '))) >= 3, 'progress lines while one device takes several steps');
+                T::ok($i >= 3, 'took several steps (' . $i . ')');
+            } finally {
+                Tenant::leave();
+            }
+        } finally {
+            $stop();
+        }
+    },
+    'read the whole folder from RouterOS 7: pages, styles and images checked by size, the system block removed, system files left out' => static function (Env $env) use ($fakeRouter, $addRouter, $folder, $png): void {
+        $t = $env->tenant('hpx', 3, 10);
+        $pdo = $env->db($t['db']);
+        $f = $folder();
+        $linked = HotspotPage::inject($f['login.html'], "<script>old block</script>\n");
+        $files = ['hotspot' => ['type' => 'directory', 'contents' => '']];
+        foreach ($f as $p => $c) {
+            $files['hotspot/' . $p] = ['type' => 'file', 'contents' => base64_encode($p === 'login.html' ? $linked : $c)];
+        }
+        $files += [
+            'hotspot/sn-config.js' => ['type' => 'file', 'contents' => base64_encode('window.SN_CONFIG={}')], 'hotspot/' . $t['slug'] . '.js' => ['type' => 'file', 'contents' => base64_encode('sdk')],
+            'hotspot/login.orig.html' => ['type' => 'file', 'contents' => base64_encode($f['login.html'])], 'hotspot/huge.png' => ['type' => 'file', 'contents' => base64_encode(str_repeat('x', HotspotBundle::FILE_MAX + 5))],
+            'flash/other/login.html' => ['type' => 'file', 'contents' => base64_encode('<html>other</html>')],
+        ];
+        [$port, $read, $write, $stop] = $fakeRouter($env, [
+            'servers' => [['.id' => '*1', 'name' => 'hs', 'profile' => 'p1']],
+            'profiles' => [['.id' => '*1', 'name' => 'p1', 'html-directory' => 'hotspot', 'html-directory-override' => '']],
+            'files' => $files,
+        ]);
+        try {
+            $r = $addRouter($pdo, 'hp-read', $port);
+            $h = $env->owner('hpx');
+            $h->get($t['path'] . '/hotspot/page');
+            T::status(302, $h->post($t['path'] . '/hotspot/page/custom/read', ['router' => $r['id']]));
+            T::eq($f['login.html'], $pdo->query("SELECT original FROM hotspot_pages WHERE mode = 'custom'")->fetchColumn(), 'login.html read, the old block removed');
+            $stored = $pdo->query('SELECT path, content FROM hotspot_page_files ORDER BY path')->fetchAll(PDO::FETCH_KEY_PAIR);
+            $want = array_diff_key($f, ['login.html' => 1]);
+            ksort($want);
+            T::eq($want, $stored, 'the whole folder byte for byte (images too), nothing else');
+            T::eq('router', (string) $pdo->query("SELECT origin FROM hotspot_page_files WHERE path = 'img/logo.png'")->fetchColumn());
+            $settings = json_decode((string) $pdo->query("SELECT settings FROM hotspot_pages WHERE mode = 'custom'")->fetchColumn(), true);
+            T::eq([['huge.png', 'حجم غير مقبول']], $settings['report']['skipped'] ?? null, 'the file it could not take, with the reason');
+            T::eq(1, count(array_filter($read()['log'], static fn ($l) => $l['cmd'] === '/file/read' && $l['args']['file'] === 'hotspot/img/logo.png')), 'small files read in one chunk');
+            // RouterOS 6: لا قراءة، والسبب واضح
+            $write(['ros' => 6]);
+            $h->get($t['path'] . '/hotspot/page');
+            $res = $h->post($t['path'] . '/hotspot/page/custom/read', ['router' => $r['id']], ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest']);
+            T::contains('7.13', (string) ($res['json']['message'] ?? ''), 'RouterOS 6 refused with the reason');
+            T::eq(count($want), (int) $pdo->query('SELECT COUNT(*) FROM hotspot_page_files')->fetchColumn(), 'nothing changed');
         } finally {
             $stop();
         }

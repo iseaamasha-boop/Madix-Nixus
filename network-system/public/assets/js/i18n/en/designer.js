@@ -616,7 +616,7 @@
     return cardNode.offsetHeight ? node.offsetHeight / cardNode.offsetHeight * 100 : 0;
   }
 
-  /** محاذاة Value لأقرب خط from الخطوط المرشّحة */
+  /** محاذاة Value لأقرب Font from الخطوط المرشّحة */
   function snapAxis(edges, lines) {
     var best = null;
     edges.forEach(function (edge) {

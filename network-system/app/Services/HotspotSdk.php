@@ -120,17 +120,28 @@ final class HotspotSdk
     /** المكتبة إلى مجلد على جهاز MikroTik: باسم الشبكة، وsohaibnet.js فقط إن كان موجوداً عليه (صفحات قديمة تستخدمه) */
     public static function fetchSdk(Gateway $gw, string $dir, ?array $files = null): void
     {
+        if ($files === null && self::sdkName() !== self::SDK_FILE) {
+            $files = array_column($gw->files(), 'name');
+        }
+        foreach (self::sdkOps($gw->router, $dir, $files ?? []) as [$url, $dst]) {
+            $gw->fetch($url, $dst);
+        }
+    }
+
+    /**
+     * أوامر تنزيل المكتبة وملف الإعداد إلى مجلد على الجهاز: [[الرابط، المسار على الجهاز]، ...].
+     * $files: أسماء ملفات الجهاز (sohaibnet.js يُحدَّث فقط إن كان موجوداً في المجلد).
+     */
+    public static function sdkOps(array $router, string $dir, array $files): array
+    {
         $dir = rtrim($dir, '/');
         $panel = rtrim(Settings::panelUrl(), '/');
         $name = self::sdkName();
-        $gw->fetch(self::sdkUrl(), $dir . '/' . $name);
-        $gw->fetch($panel . '/hotspot/sdk/config/' . $gw->router['router_key'] . '.js', $dir . '/' . self::CONFIG_FILE);
-        if ($name !== self::SDK_FILE) {
-            $files ??= array_column($gw->files(), 'name');
-            if (in_array($dir . '/' . self::SDK_FILE, $files, true)) {
-                $gw->fetch($panel . '/hotspot/sdk/' . self::SDK_FILE . '?v=' . filemtime(self::sdkPath()), $dir . '/' . self::SDK_FILE);
-            }
+        $ops = [[self::sdkUrl(), $dir . '/' . $name], [$panel . '/hotspot/sdk/config/' . $router['router_key'] . '.js', $dir . '/' . self::CONFIG_FILE]];
+        if ($name !== self::SDK_FILE && in_array($dir . '/' . self::SDK_FILE, $files, true)) {
+            $ops[] = [$panel . '/hotspot/sdk/' . self::SDK_FILE . '?v=' . filemtime(self::sdkPath()), $dir . '/' . self::SDK_FILE];
         }
+        return $ops;
     }
 
     /**

@@ -862,6 +862,44 @@ a.list-item, .section-link { position: relative; }
 .tab-panel { display: none; }
 .tab-panel.is-active { display: block; }
 
+/* أسهم الأقسام: فوق طرفي شريط التبويبات الذي لا يتسع لأقسامه (السابق في بدايته والتالي في نهايته)، بتلاشٍ إلى لون ما تحته */
+.tabs-bar { position: relative; }
+.tabs-arrow {
+  --tabs-fade: var(--bg);
+  position: absolute; top: 0; bottom: 1px; z-index: 2; display: flex; align-items: center; width: 46px; padding: 0 6px;
+  border: 0; background: none; color: var(--text-2); cursor: pointer; font-family: inherit;
+}
+.panel .tabs-arrow, .modal .tabs-arrow { --tabs-fade: var(--surface); }
+.tabs-arrow[hidden] { display: none; }
+.tabs-arrow.is-prev { inset-inline-start: 0; justify-content: flex-start; background: linear-gradient(to left, var(--tabs-fade) 55%, transparent); }
+.tabs-arrow.is-next { inset-inline-end: 0; justify-content: flex-end; background: linear-gradient(to right, var(--tabs-fade) 55%, transparent); }
+[dir="ltr"] .tabs-arrow.is-prev { background: linear-gradient(to right, var(--tabs-fade) 55%, transparent); }
+[dir="ltr"] .tabs-arrow.is-next { background: linear-gradient(to left, var(--tabs-fade) 55%, transparent); }
+.tabs-arrow .icon {
+  box-sizing: border-box; width: 28px; height: 28px; padding: 6px; border-radius: 50%; flex: none;
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-xs);
+  transition: color var(--dur-2), border-color var(--dur-2);
+}
+[dir="ltr"] .tabs-arrow .icon { transform: scaleX(-1); }
+.tabs-arrow:hover .icon { color: var(--primary); border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); }
+.tabs-arrow:focus-visible { outline: none; }
+.tabs-arrow:focus-visible .icon { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* صفحة جهاز MikroTik: لوحة واحدة بالأقسام على الحاسوب. على الجوال الأقسام بعرض الصفحة كباقي الصفحات:
+   شريط الأقسام على خلفية الصفحة، وبطاقات الأرقام واللوحات بلا إطار حولها، والجداول في بطاقة واحدة */
+@media (min-width: 761px) {
+  .router-tabs > .router-tab-body.panel { background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}
+@media (max-width: 760px) {
+  .router-tabs.panel { background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .router-tabs > .tabs-bar { margin-bottom: 14px; }
+  .router-tabs > .tabs-bar > .tabs { padding-inline: 2px; }
+  .router-tabs .tabs-arrow { --tabs-fade: var(--bg); }
+  .router-tabs.is-bare > .router-tab-body > .panel-body,
+  .router-tabs.is-bare > .router-tab-body > .live-tab > .panel-body { padding: 0; }
+  .router-tabs.is-bare .live-tab-age { padding-inline: 0; }
+}
+
 .segmented { display: inline-flex; background: var(--surface-3); border-radius: var(--control-radius); padding: 3px; gap: var(--space-0h); }
 .segmented a, .segmented button, .segmented label {
   padding: 5px 12px; border-radius: 7px; font-size: 13px; color: var(--text-2);
@@ -3362,6 +3400,32 @@ body:has(.app-footer) .toasts { bottom: calc(20px + var(--footbar-h) + env(safe-
 .live-tab-age { display: flex; align-items: center; gap: var(--space-2); padding: 12px 16px 0; color: var(--muted); font-size: 13px; }
 .live-tab-row { height: 38px; margin-bottom: 10px; }
 .live-tab-row:nth-child(odd) { width: 92%; }
+
+/* شارات الحالة الصغيرة (صفحة الدخول على أجهزة MikroTik وتبويب الهوتسبوت) */
+.hp-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+.hp-chip .icon { width: 15px; height: 15px; }
+.hp-chip.is-ok { background: color-mix(in srgb, var(--success) 13%, transparent); color: var(--success); }
+.hp-chip.is-no { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
+.hp-chip.is-warn { background: color-mix(in srgb, var(--warning) 16%, transparent); color: color-mix(in srgb, var(--warning) 70%, var(--text)); }
+
+/* تبويب «الهوتسبوت» في صفحة جهاز MikroTik */
+.router-hs-stats { margin-bottom: 18px; }
+.router-hs-dir { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.router-hs-mode { font-size: 16px; }
+.router-hs-actions form { display: contents; }
+.router-hs-why { margin-top: 4px; font-size: 12px; color: var(--danger); }
+.router-hs .kv .hp-chip { padding: 2px 9px; font-size: 12px; margin-inline-end: 4px; }
+.router-hs-missing { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; font-size: 12.5px; color: color-mix(in srgb, var(--warning) 70%, var(--text)); }
+.router-hs-missing .icon { width: 15px; height: 15px; }
+.router-hs-missing code { padding: 1px 7px; border-radius: 6px; background: var(--surface-3); font-size: 11.5px; color: var(--text-2); }
+.router-hs-list { list-style: none; margin: 0; padding: 0; }
+.router-hs-list > li { display: flex; flex-direction: column; gap: 6px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
+.router-hs-list > li:last-child { border-bottom: 0; }
+.router-hs-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.router-hs-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); }
+.router-hs-meta > span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.router-hs-meta .icon { width: 14px; height: 14px; flex: none; }
+@media (max-width: 760px) { .router-hs-list > li { padding-inline: 14px; } }
 .spinner-sm { width: 14px; height: 14px; border-width: 2px; }
 
 /* ---------------- الاختيار بالبحث في الخادم ---------------- */

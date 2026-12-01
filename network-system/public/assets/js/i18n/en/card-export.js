@@ -125,7 +125,7 @@
       roundRect(ctx, ex, ey, ew, lineH + padY * 2, (el.radius || 0) * px);
       ctx.fill();
     }
-    // خط الأساس كما يحسبه Browser: Half الفراغ + الصعود
+    // Font الأساس كما يحسبه Browser: Half الفراغ + الصعود
     var m = ctx.measureText(text);
     var asc = m.fontBoundingBoxAscent, desc = m.fontBoundingBoxDescent;
     var baseY;

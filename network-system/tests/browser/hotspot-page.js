@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /*
  * صفحة الهوتسبوت على أجهزة MikroTik في متصفح حقيقي (جهاز MikroTik وهمي يقدّم الصفحات ويستقبل الدخول):
- *   node tests/browser/hotspot-page.js http://127.0.0.1:8090 [--only=sdk,ready,custom] [--theme=light|dark|black]
+ *   node tests/browser/hotspot-page.js http://127.0.0.1:8090 [--only=sdk,ready,custom,folder] [--theme=light|dark|black]
  * بيانات الدخول: MNX_TENANT (اسم الحساب)، MNX_USER/MNX_PASS (مالك الشبكة)، MNX_DB (قاعدة الشبكة لقراءة كرت تجريبي)
  *
  * sdk    : الربط التلقائي بصفحة MikroTik القياسية (CHAP إلى الجهاز الوهمي، الخطأ في عنصر الصفحة، بلا alert)،
  *          والصفحة القديمة بـ SNHotspot.login اليدوي كما هي (طلب واحد، بلا ربط مزدوج)، وفحص ES5 للمكتبة.
  * ready  : المعاينة الحيّة بإطار الجوال، والصفحة المولّدة بعرض 360 وهوية متصفح أندرويد قديم، والدخول منها.
  * custom : رفع صفحة الزبون، شاشة التحديد بالنقر، والحقن مرة واحدة.
+ * folder : مجلد الصفحة كاملاً من ملف zip ومن ملفات على دفعات، المعاينة بالأنماط والصور، وصفحات الحالة والخطأ والدخول
+ *          المربوطة على جهاز MikroTik الوهمي بعرض 360 وهوية أندرويد قديم (الوقت والرصيد من النظام، ورسائل MikroTik بالعربية).
  */
 'use strict';
 
@@ -22,7 +24,7 @@ const TENANT = process.env.MNX_TENANT || 'demo';
 const USER = process.env.MNX_USER || 'owner';
 const PASS = process.env.MNX_PASS || 'OwnerPass123';
 const DB = process.env.MNX_DB || ('mnxdev_' + TENANT.replace(/-/g, '_'));
-const ONLY = opt.only ? opt.only.split(',') : ['sdk', 'ready', 'custom'];
+const ONLY = opt.only ? opt.only.split(',') : ['sdk', 'ready', 'custom', 'folder'];
 const THEME = opt.theme || 'light';
 const HS = 'http://10.5.50.1';
 // متصفح أندرويد قديم (4.4) على هاتف صغير
@@ -406,13 +408,15 @@ async function customSuite(browser) {
   await p.goto(BASE + '/' + TENANT + '/hotspot/page#custom');
   const fs = require('fs');
   const os = require('os');
-  const file = require('path').join(os.tmpdir(), 'mnx-custom-' + process.pid + '.html');
+  // صفحة الدخول باسمها كما على جهاز MikroTik (حقل الرفع واحد لكل ملفات المجلد)
+  const dir = fs.mkdtempSync(require('path').join(os.tmpdir(), 'mnx-custom-'));
+  const file = require('path').join(dir, 'login.html');
   // صفحة بلا نموذج قياسي: حقل بمعرّف وزر div (لا يتعرّف عليها التلقائي)
   fs.writeFileSync(file, '<!doctype html><html><body><div class="box"><p>أدخل الكرت</p><input id="voucher" placeholder="code"><div class="go-btn" onclick="doIt()">اتصال</div></div><script>function doIt(){location.href="$(link-login-only)?username="+document.getElementById("voucher").value}</script></body></html>');
   await p.click('[data-hp-modes] [data-tab="custom"]');
-  await p.setInputFiles('#hp-page-file', file);
+  await p.setInputFiles('#hp-files', file);
   await Promise.all([p.waitForNavigation(), p.click('[data-tab-panel="custom"] form[action$="/hotspot/page/custom"] .btn-primary')]);
-  fs.unlinkSync(file);
+  fs.rmSync(dir, { recursive: true, force: true });
   await p.click('[data-hp-modes] [data-tab="custom"]');
   const sandbox = await p.$eval('[data-hp-picker]', (f) => f.getAttribute('sandbox'));
   ok(!/allow-scripts|allow-same-origin/.test(sandbox || ''), 'picker frame without allow-scripts and allow-same-origin (' + sandbox + ')');
@@ -439,6 +443,155 @@ async function customSuite(browser) {
   await o.ctx.close();
 }
 
+/** محتوى ملف zip: [اسم => Buffer] (الدليل المركزي، والضغط deflate أو بلا ضغط) */
+function unzipBuffer(buf) {
+  const zlib = require('zlib');
+  const out = {};
+  let eocd = buf.length - 22;
+  while (eocd >= 0 && buf.readUInt32LE(eocd) !== 0x06054b50) { eocd--; }
+  if (eocd < 0) { return out; }
+  let p = buf.readUInt32LE(eocd + 16);
+  const n = buf.readUInt16LE(eocd + 10);
+  for (let i = 0; i < n; i++) {
+    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20), nlen = buf.readUInt16LE(p + 28), elen = buf.readUInt16LE(p + 30), clen = buf.readUInt16LE(p + 32), off = buf.readUInt32LE(p + 42);
+    const name = buf.slice(p + 46, p + 46 + nlen).toString('utf8');
+    const data = buf.slice(off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28), off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28) + csize);
+    out[name] = method === 8 ? zlib.inflateRawSync(data) : data;
+    p += 46 + nlen + elen + clen;
+  }
+  return out;
+}
+
+/** ملف zip من [اسم => نص أو Buffer] بلا ضغط (يكفي للاختبار) */
+function zipBuffer(files) {
+  const zlib = require('zlib');
+  const crcTable = [];
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) { c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; } crcTable[n] = c >>> 0; }
+  const crc32 = (b) => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) { c = crcTable[(c ^ b[i]) & 0xFF] ^ (c >>> 8); } return (c ^ 0xFFFFFFFF) >>> 0; };
+  const locals = [], centrals = [];
+  let offset = 0;
+  for (const [name, content] of Object.entries(files)) {
+    const data = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
+    const nameBuf = Buffer.from(name, 'utf8');
+    const crc = crc32(data);
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x0800, 6); lh.writeUInt16LE(0, 8);
+    lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(nameBuf.length, 26);
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(0x0800, 8);
+    ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(data.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(nameBuf.length, 28); ch.writeUInt32LE(offset, 42);
+    locals.push(lh, nameBuf, data);
+    centrals.push(ch, nameBuf);
+    offset += 30 + nameBuf.length + data.length;
+  }
+  const cd = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(files).length, 8); end.writeUInt16LE(Object.keys(files).length, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
+  void zlib;
+  return Buffer.concat([...locals, cd, end]);
+}
+
+// صورة PNG ‏1×1 حقيقية
+const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+async function folderSuite(browser) {
+  console.log('\nfolder: zip and files from the panel, linked status/error/login pages on an old Android phone');
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const o = await ownerPage(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const p = o.page;
+  const sdkName = TENANT + '.js';
+  const files = {
+    'hotspot/login.html': '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="css/style.css"></head><body><div class="card"><img src="img/logo.png" alt="">'
+      + '<form name="login" action="$(link-login-only)" method="post"><input name="username"><input name="password" type="password"><button>دخول</button></form>$(if error)<p class="err">$(error)</p>$(endif)</div></body></html>',
+    'hotspot/status.html': '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="css/style.css"></head><body><div class="card"><h1>$(username)</h1><p>$(uptime)</p><a href="$(link-logout)">خروج</a></div></body></html>',
+    'hotspot/error.html': '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div class="card"><p id="msg">$(error)</p></div></body></html>',
+    'hotspot/css/style.css': 'body{margin:0;font-family:sans-serif}.card{max-width:340px;margin:24px auto;padding:16px;border-radius:12px;background:#f1f5f9}',
+    'hotspot/img/logo.png': PNG1,
+    'hotspot/sn-config.js': 'old',
+  };
+  const zipFile = path.join(os.tmpdir(), 'mnx-folder-' + process.pid + '.zip');
+  fs.writeFileSync(zipFile, zipBuffer(files));
+  await p.goto(BASE + '/' + TENANT + '/hotspot/page?tab=custom');
+  await p.setInputFiles('#hp-files', zipFile);
+  await Promise.all([p.waitForNavigation(), p.click('[data-hp-send]')]);
+  fs.unlinkSync(zipFile);
+  const list = await p.$$eval('[data-hp-folder-list] .hp-file-path', (els) => els.map((e) => e.textContent.trim()));
+  ok(['login.html', 'status.html', 'error.html', 'css/style.css', 'img/logo.png'].every((x) => list.includes(x)) && !list.includes('sn-config.js'), 'folder list: ' + list.join(', '));
+  const chips = await p.$$eval('[data-hp-folder-list] .hp-file', (rows) => rows.filter((r) => r.querySelector('.hp-chip.is-ok')).map((r) => r.querySelector('.hp-file-path').textContent.trim()));
+  ok(['login.html', 'status.html', 'error.html'].every((x) => chips.includes(x)), 'linked pages marked: ' + chips.join(', '));
+  const width = await p.evaluate(() => ({ w: document.documentElement.scrollWidth, vw: innerWidth }));
+  ok(width.w <= width.vw + 1, '390px: the page fits the phone (' + width.w + ')');
+  // معاينة صفحة الحالة من المجلد: الأنماط مضمّنة، والإطار بلا سكربتات
+  await p.click('[data-hp-custom-pages] [data-page="status"]');
+  await p.waitForFunction(() => /d0012345/.test((document.querySelector('[data-hp-picker]') || {}).getAttribute('srcdoc') || ''), null, { timeout: 8000 }).catch(() => {});
+  const prev = await p.$eval('[data-hp-picker]', (f) => ({ src: f.getAttribute('srcdoc') || '', sandbox: f.getAttribute('sandbox') }));
+  ok(/d0012345/.test(prev.src) && /<style>body\{margin:0/.test(prev.src) && !/<script/i.test(prev.src), 'status page preview with its styles, no scripts');
+  ok(prev.sandbox === '', 'preview frame fully sandboxed');
+  await p.click('[data-hp-custom-pages] [data-page="login"]');
+  await p.waitForFunction(() => /data:image\/png;base64/.test((document.querySelector('[data-hp-picker]') || {}).getAttribute('srcdoc') || ''), null, { timeout: 8000 }).catch(() => {});
+  ok(/data:image\/png;base64/.test(await p.$eval('[data-hp-picker]', (f) => f.getAttribute('srcdoc') || '')), 'login preview shows the logo from the folder');
+  // رفع على دفعات (اختيار أكبر من حد الخادم): المتصفح يرسل دفعتين ويعرض النتيجة
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mnx-batch-'));
+  fs.writeFileSync(path.join(tmp, 'logout.html'), '<html><body><div class="card"><p>$(uptime)</p></div></body></html>');
+  fs.writeFileSync(path.join(tmp, 'extra.css'), '.extra{}');
+  fs.writeFileSync(path.join(tmp, 'icon.png'), PNG1);
+  await p.evaluate(() => document.querySelector('[data-hp-upload]').setAttribute('data-max-files', '1'));
+  const posts = [];
+  p.on('request', (r) => { if (r.method() === 'POST' && /\/hotspot\/page\/custom$/.test(r.url())) { posts.push(r.url()); } });
+  await p.setInputFiles('#hp-files', ['logout.html', 'extra.css', 'icon.png'].map((x) => path.join(tmp, x)));
+  await Promise.all([p.waitForNavigation({ timeout: 20000 }), p.click('[data-hp-send]')]);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  ok(posts.length === 3, 'three batches for a server that takes one file at a time (' + posts.length + ')');
+  const list2 = await p.$$eval('[data-hp-folder-list] .hp-file-path', (els) => els.map((e) => e.textContent.trim()));
+  ok(['logout.html', 'extra.css', 'icon.png', 'status.html'].every((x) => list2.includes(x)), 'batched files added to the folder');
+  ok(await p.$$eval('.toast', (t) => t.some((x) => /3/.test(x.textContent))), 'one message with the total');
+  ok(o.w.errors.length === 0 && o.w.dialogs.length === 0, 'panel: no JavaScript errors ' + o.w.errors.join(' | '));
+  // الصفحات المربوطة كما ينشرها النظام، على جهاز MikroTik الوهمي بعرض 360 وهوية أندرويد قديم
+  const zip = unzipBuffer(Buffer.from(await p.evaluate(async (u) => { const r = await fetch(u); return Array.from(new Uint8Array(await r.arrayBuffer())); }, BASE + '/' + TENANT + '/hotspot/page/custom/zip/linked')));
+  ok(zip['status.html'] && /madix:begin/.test(zip['status.html'].toString()) && zip[sdkName], 'linked folder download: status.html linked, library inside');
+  const key = sql('SELECT router_key FROM routers WHERE is_active = 1 ORDER BY id LIMIT 1');
+  const cfg = (await fetchText(BASE + '/' + TENANT + '/hotspot/sdk/config/' + key + '.js')).text;
+  // كرت متصل بجهازه (MAC) كما يكتبه جهاز MikroTik في الصفحة
+  const [user, mac] = sql("SELECT CONCAT(username, '|', COALESCE(last_mac, '')) FROM cards WHERE status = 'active' ORDER BY id LIMIT 1").split('|');
+  const served = {
+    login: { body: zip['login.html'].toString(), vars: { error: 'no more sessions are allowed' } },
+    'status.html': { body: zip['status.html'].toString(), vars: { username: user, mac: mac || '02:AA:BB:CC:DD:01' } },
+    'error.html': { body: zip['error.html'].toString(), vars: { error: 'invalid username or password' } },
+    'css/style.css': { body: zip['css/style.css'].toString() }, 'sn-config.js': { body: cfg }, [sdkName]: { body: zip[sdkName].toString() },
+  };
+  const ctx = await newContext(browser);
+  await fakeRouter(ctx, served);
+  const sp = await ctx.newPage();
+  const ws = watch(sp);
+  await sp.goto(HS + '/status.html');
+  await sp.waitForSelector('.sn-status', { timeout: 15000 }).catch(() => {});
+  const box = await sp.evaluate(() => {
+    const b = document.querySelector('.sn-status');
+    return b ? { text: b.textContent, inCard: !!b.closest('.card'), w: b.getBoundingClientRect().width, vw: innerWidth, sw: document.documentElement.scrollWidth } : null;
+  });
+  ok(box && /الوقت المتبقي|الرصيد المتبقي|الباقة/.test(box.text), 'status page: remaining time and data from the system (' + (box ? box.text.slice(0, 60) : '—') + ')');
+  ok(box && box.inCard, 'the card sits inside the page\'s own container');
+  ok(box && box.sw <= box.vw + 1, '360px: no horizontal overflow');
+  ok(ws.errors.length === 0 && ws.dialogs.length === 0, 'status page: no JavaScript errors ' + ws.errors.join(' | '));
+  const ep = await ctx.newPage();
+  const we = watch(ep);
+  await ep.goto(HS + '/error.html');
+  await ep.waitForTimeout(400);
+  ok(await ep.$eval('#msg', (e) => e.textContent.trim()) === 'رقم الكرت أو كلمة المرور غير صحيحة.', 'error page: the MikroTik message in Arabic');
+  ok(we.errors.length === 0, 'error page: no JavaScript errors ' + we.errors.join(' | '));
+  const lp = await ctx.newPage();
+  const wl = watch(lp);
+  await lp.goto(HS + '/login');
+  await lp.waitForTimeout(600);
+  ok(await lp.$eval('.err', (e) => e.textContent.trim()) === 'الكرت مستخدم الآن على جهاز آخر.', 'login page: the message MikroTik wrote in it, in Arabic');
+  ok(wl.errors.length === 0 && wl.dialogs.length === 0, 'login page: no JavaScript errors ' + wl.errors.join(' | '));
+  await ctx.close();
+  await o.ctx.close();
+}
+
 (async () => {
   // جهاز MikroTik الوهمي على عنوان خاص والنظام على 127.0.0.1: في الواقع النظام على الإنترنت، فيُعطّل حجب «الشبكة الأكثر خصوصية» هنا فقط
   const browser = await chromium.launch({ args: ['--no-proxy-server', '--disable-features=BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults,LocalNetworkAccessChecks'] });
@@ -446,6 +599,7 @@ async function customSuite(browser) {
     if (ONLY.includes('sdk')) { await sdkSuite(browser); }
     if (ONLY.includes('ready')) { await readySuite(browser); }
     if (ONLY.includes('custom')) { await customSuite(browser); }
+    if (ONLY.includes('folder')) { await folderSuite(browser); }
   } finally {
     await browser.close();
   }

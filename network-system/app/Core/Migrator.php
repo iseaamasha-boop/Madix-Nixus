@@ -12,7 +12,7 @@ use Throwable;
 final class Migrator
 {
     /** نسخة البنية التي تتوقعها الشيفرة الحالية */
-    public const VERSION = 24;
+    public const VERSION = 25;
 
     private static bool $checked = false;
 
@@ -203,6 +203,11 @@ final class Migrator
             case 24:
                 // صفحة الهوتسبوت على أجهزة MikroTik: «صفحة جاهزة» و«اربط صفحتي»، وسجل النشر لكل جهاز (للاسترجاع)
                 self::createTables(['hotspot_pages', 'hotspot_page_deploys']);
+                break;
+            case 25:
+                // «صفحتي» مجلداً كاملاً (ملفات أو zip): ملفات المجلد، وما نُشر على كل جهاز وأصول صفحاته المربوطة للاسترجاع
+                self::createTables(['hotspot_page_files']);
+                self::addColumns('hotspot_page_deploys', ['files' => 'MEDIUMTEXT NULL', 'originals' => 'MEDIUMTEXT NULL']);
                 break;
         }
     }

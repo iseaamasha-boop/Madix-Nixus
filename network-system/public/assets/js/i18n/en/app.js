@@ -248,7 +248,7 @@
     if (w > vw - pad * 2) { w = vw - pad * 2; m.style.width = w + 'px'; }
     var rtl = (doc.documentElement.getAttribute('dir') || 'rtl') === 'rtl';
     var alignStart = m.classList.contains('align-start');
-    // e.g. Menu الأصلية: تُحاذى حافة Menu مع حافة الزر (نهاية السطر افتراضياً, وبدايته مع align-start)
+    // e.g. Menu Original: تُحاذى حافة Menu مع حافة الزر (نهاية السطر افتراضياً, وبدايته مع align-start)
     var left = (rtl !== alignStart) ? r.left : r.right - w;
     left = Math.max(pad, Math.min(left, vw - pad - w));
     var below = vh - r.bottom - gap - pad, above = r.top - gap - pad;
@@ -823,13 +823,71 @@
     });
   })();
 
+  // أسهم Sections: Previous and Next on طرفي شريط التبويبات حين لا يتسع الشريط لكل Sections.
+  // السهم ينقل to القسم المجاور (Link التبويب or التبويب داخل Page) فيظهر in Middle الشريط.
+  // الشريط الذي يتسع لأقسامه لا يتغير; والسهمان فوق طرفيه فلا تتحرك Page عند ظهورهما.
+  (function () {
+    var arrow = function (kind) {
+      var b = doc.createElement('button');
+      b.type = 'button';
+      b.className = 'tabs-arrow is-' + kind;
+      b.setAttribute('data-tabs-' + kind, '');
+      b.setAttribute('aria-label', kind === 'prev' ? 'Previous section' : 'Next section');
+      b.title = b.getAttribute('aria-label');
+      b.hidden = true;
+      b.innerHTML = icon(kind === 'prev' ? 'chevron-right' : 'chevron-left');
+      return b;
+    };
+    var tabsOf = function (g) {
+      return $$('.tab', g).filter(function (t) { return !t.hidden && !t.disabled && t.offsetParent !== null; });
+    };
+    var update = function (g) {
+      var bar = g.parentNode, list = tabsOf(g), i = list.indexOf($('.tab.is-active', g));
+      var over = g.scrollWidth > g.clientWidth + 1;
+      $('[data-tabs-prev]', bar).hidden = !over || i <= 0;
+      $('[data-tabs-next]', bar).hidden = !over || i < 0 || i >= list.length - 1;
+    };
+    var init = function (g) {
+      var bar = g.parentNode;
+      if (!bar || !bar.classList) { return; }
+      if (!bar.classList.contains('tabs-bar')) {
+        if (g.scrollWidth <= g.clientWidth + 1) { return; }
+        bar = doc.createElement('div');
+        bar.className = 'tabs-bar';
+        g.parentNode.insertBefore(bar, g);
+        bar.appendChild(g);
+      }
+      if (g.getAttribute('data-arrows')) { update(g); return; }
+      g.setAttribute('data-arrows', '1');
+      if (!$('[data-tabs-prev]', bar)) { bar.insertBefore(arrow('prev'), g); }
+      if (!$('[data-tabs-next]', bar)) { bar.appendChild(arrow('next')); }
+      var go = function (d) {
+        var list = tabsOf(g), t = list[list.indexOf($('.tab.is-active', g)) + d];
+        if (!t) { return; }
+        t.click();
+        revealTab(t, true);
+        update(g);
+      };
+      $('[data-tabs-prev]', bar).addEventListener('click', function () { go(-1); });
+      $('[data-tabs-next]', bar).addEventListener('click', function () { go(1); });
+      g.addEventListener('click', function () { setTimeout(function () { update(g); }, 0); });
+      update(g);
+    };
+    var all = function () { $$('.tabs').forEach(init); };
+    all();
+    if (doc.fonts && doc.fonts.ready) { doc.fonts.ready.then(all); }
+    var rt = null;
+    window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(all, 150); }, { passive: true });
+  })();
+
   // التبويبات داخل Page
   on(doc, 'click', '[data-tab]', function (e, el) {
     e.preventDefault();
     var group = el.closest('[data-tabs]');
     var name = el.getAttribute('data-tab');
     $$('[data-tab]', group).forEach(function (t) { t.classList.toggle('is-active', t === el); });
-    var scope = group.parentNode;
+    // شريط فيه سهما Sections: لوحات التبويبات بجانب الشريط لا داخله
+    var scope = group.parentNode.classList.contains('tabs-bar') ? group.parentNode.parentNode : group.parentNode;
     $$('[data-tab-panel]', scope).forEach(function (p) {
       if (p.closest('[data-tabs]') === group || p.parentNode === scope || scope.contains(p)) {
         p.classList.toggle('is-active', p.getAttribute('data-tab-panel') === name);
@@ -866,7 +924,7 @@
     if (!meta) { return null; }
     var dlg = null, input = null, loading = false, back = null;
     function build() {
-      // نافذة غير “modal”: showModal تجعل Every Page خاملة (inert) فيُعاد Account أنماط Every عناصرها عند الفتح,
+      // نافذة غير “modal”: showModal تجعل Every Page خاملة (inert) فيُعاد Account Styles Every عناصرها عند الفتح,
       // وهذا بطيء in Pages الكبيرة on الهواتف; الطبقة Background وEscape والتركيز تُدار هنا
       dlg = doc.createElement('dialog');
       dlg.className = 'cmdk';
@@ -1161,7 +1219,7 @@
     var type = config.type || 'line';
     var datasets = (config.datasets || []).map(function (ds, i) {
       var c = ds.color || t.colors[i % t.colors.length];
-      // نوع خاص لكل سلسلة (خط فوق أعمدة مثلاً)
+      // نوع خاص لكل سلسلة (Font فوق أعمدة مثلاً)
       var dt = ds.type || type;
       var mixedLine = dt === 'line' && type !== 'line';
       var o = {
@@ -1388,7 +1446,7 @@
       } else if (!el.matches('script, dialog, style, .app-footer')) { pick(el); }
     });
     // أول أربع كتل only وبتأخير Small, وصفوف الجداول Shown مع جدولها: المحتوى يظهر فوراً and Movement لمسة خفيفة لا تؤخر Page
-    // التأخير يُضبط on العنصر نفسه (animation-delay لا يُورَّث) لا بمتغير CSS يُعيد Account أنماط Every ما بداخل الكتلة
+    // التأخير يُضبط on العنصر نفسه (animation-delay لا يُورَّث) لا بمتغير CSS يُعيد Account Styles Every ما بداخل الكتلة
     list.slice(0, 4).forEach(function (el, i) {
       if (i) { el.style.animationDelay = 'calc(' + i + ' * var(--motion-stagger, 20ms))'; }
       el.classList.add('mx');
@@ -1578,7 +1636,7 @@
   }
   $$('canvas[data-live-chart]').forEach(liveChart);
 
-  // Assign Dashboard (البند 108): سكربت التخصيص يُحمَّل عند أول ضغطة on “Assign” only, ونموذج panel الأنظمة in استوديو Design
+  // Assign Dashboard (البند 108): Script التخصيص يُحمَّل عند أول ضغطة on “Assign” only, ونموذج panel الأنظمة in استوديو Design
   function dashScript(src, done) {
     if (window.SNDash) { done(); return; }
     var s = doc.createElement('script');
