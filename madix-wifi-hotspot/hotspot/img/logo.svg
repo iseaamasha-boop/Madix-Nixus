@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="12.5 14.5 39 39" role="img" aria-label="Madix WiFi">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M17 46 32 50 47 46M32 36V50" stroke="#e5ba75" stroke-width="2.2"/>
+    <path d="M17 46V19L32 36 47 19V46" stroke="#012140" stroke-width="4.6"/>
+  </g>
+  <g fill="#012140">
+    <circle cx="17" cy="46" r="4"/>
+    <circle cx="17" cy="19" r="4"/>
+    <circle cx="47" cy="19" r="4"/>
+    <circle cx="47" cy="46" r="4"/>
+    <circle cx="32" cy="36" r="5.6"/>
+  </g>
+  <circle cx="32" cy="50" r="2.8" fill="#e5ba75"/>
+  <circle cx="32" cy="36" r="2.5" fill="#e5ba75"/>
+</svg>

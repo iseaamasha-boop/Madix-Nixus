@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Madix WiFi">
+  <defs>
+    <linearGradient id="bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0a2d52"/>
+      <stop offset="1" stop-color="#011a33"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M17 46 32 50 47 46M32 36V50" stroke="#e5ba75" stroke-width="2"/>
+    <path d="M17 46V19L32 36 47 19V46" stroke="#fbf4e6" stroke-width="4.6"/>
+  </g>
+  <g fill="#fbf4e6">
+    <circle cx="17" cy="46" r="4"/>
+    <circle cx="17" cy="19" r="4"/>
+    <circle cx="47" cy="19" r="4"/>
+    <circle cx="47" cy="46" r="4"/>
+    <circle cx="32" cy="36" r="5.6"/>
+  </g>
+  <circle cx="32" cy="50" r="2.6" fill="#e5ba75"/>
+  <circle cx="32" cy="36" r="2.5" fill="#e5ba75"/>
+</svg>
