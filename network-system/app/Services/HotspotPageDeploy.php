@@ -210,6 +210,7 @@ final class HotspotPageDeploy
             $flash = in_array('flash', $names, true) || str_starts_with(self::servedDir($profiles[0]), 'flash/');
             $dir = ($flash ? 'flash/' : '') . self::FOLDER;
             foreach ($ready as $name => $content) {
+                $content = HotspotSdk::withConfig($content, $router);
                 $ops[] = [self::url($router, 'ready-' . $name, $hash), $dir . '/' . $name];
                 $map[$dir . '/' . $name] = [sha1($content), strlen($content)];
             }
@@ -237,8 +238,9 @@ final class HotspotPageDeploy
                     continue;
                 }
                 $dst = $base . $path;
-                $sha = sha1($f['content']);
-                $size = strlen($f['content']);
+                $content = $f['linked'] ? HotspotSdk::withConfig($f['content'], $router) : $f['content'];
+                $sha = sha1($content);
+                $size = strlen($content);
                 $map[$dst] = [$sha, $size];
                 if ($f['linked']) {
                     $pages[] = [self::url($router, 'l-' . $sha), $dst];
@@ -248,7 +250,7 @@ final class HotspotPageDeploy
                     $assets[] = [self::url($router, 'b-' . $sha), $dst];
                 }
             }
-            $login = $pub['login.html']['content'];
+            $login = HotspotSdk::withConfig($pub['login.html']['content'], $router);
             $map[$base . 'login.orig.html'] = [$orig['login.html'], strlen((string) $row['original'])];
             $map[$base . 'login.html'] = [sha1($login), strlen($login)];
             // الأنماط والصور أولاً، ثم المكتبة، ثم الصفحات، وlogin.html آخر ملف: الصفحة الجديدة لا تظهر قبل ما تحتاجه
@@ -497,7 +499,8 @@ final class HotspotPageDeploy
     public static function fileFor(array $router, string $file): ?string
     {
         if (str_starts_with($file, 'ready-')) {
-            return HotspotPage::savedReadyFiles()[substr($file, 6)] ?? null;
+            $content = HotspotPage::savedReadyFiles()[substr($file, 6)] ?? null;
+            return $content === null ? null : HotspotSdk::withConfig($content, $router);
         }
         if (preg_match('/^b-([a-f0-9]{40})$/', $file, $m)) {
             $row = HotspotPage::row('custom');
@@ -508,8 +511,9 @@ final class HotspotPageDeploy
         }
         if (preg_match('/^l-([a-f0-9]{40})$/', $file, $m)) {
             foreach (HotspotBundle::published(null, true) as $f) {
-                if ($f['linked'] && sha1($f['content']) === $m[1]) {
-                    return $f['content'];
+                $content = $f['linked'] ? HotspotSdk::withConfig($f['content'], $router) : null;
+                if ($content !== null && sha1($content) === $m[1]) {
+                    return $content;
                 }
             }
             return null;

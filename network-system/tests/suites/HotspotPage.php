@@ -823,8 +823,17 @@ return [
             // الملف على الجهاز = الصفحة المولّدة
             Tenant::enter(Platform::tenantBySlug($t['slug']));
             $ready = HotspotPage::savedReadyFiles();
+            $expect = HotspotSdk::withConfig($ready['login.html'], \App\Core\DB::row('SELECT * FROM routers WHERE id = ?', [$r1['id']]));
             Tenant::leave();
-            T::eq($ready['login.html'], base64_decode($st['files']['madix-page/login.html']['contents']), 'login.html on the device');
+            $onDevice = base64_decode($st['files']['madix-page/login.html']['contents']);
+            T::eq($expect, $onDevice, 'login.html on the device = the generated page with its device settings inside');
+            // إعداد الجهاز داخل الصفحة: متصفح الزبون لا يستعمل نسخة قديمة محفوظة من sn-config.js بمفتاح جهاز محذوف
+            T::contains('window.SN_CONFIG={', $onDevice, 'device settings written in the page');
+            T::contains($r1['router_key'], $onDevice, 'with this device key');
+            T::notContains('<script src="sn-config.js">', $onDevice, 'no separate config file to go stale in the browser');
+            T::ok(strpos($onDevice, 'window.SN_CONFIG={') < strpos($onDevice, '<script src="' . $t['slug'] . '.js">'), 'settings before the library');
+            preg_match_all('/\$\(([^)\s]+)/', $onDevice, $vars);
+            T::eq([], array_values(array_diff(array_unique($vars[1]), array_merge(HotspotPage::SERVLET_VARS, ['if', 'elif', 'else', 'endif']))), 'only MikroTik variables after the settings are written in');
             // html-directory يتغير بعد كل التنزيلات فقط
             $cmds = array_column($st['log'], 'cmd');
             $lastFetch = max(array_keys($cmds, '/tool/fetch'));
@@ -990,10 +999,16 @@ return [
             $st = $read();
             Tenant::enter(Platform::tenantBySlug($t['slug']));
             $pub = HotspotBundle::published();
+            $dev = \App\Core\DB::row('SELECT * FROM routers WHERE id = ?', [$r['id']]);
+            foreach ($pub as $p => $x) {
+                $pub[$p]['expect'] = $x['linked'] ? HotspotSdk::withConfig($x['content'], $dev) : $x['content'];
+            }
             Tenant::leave();
             foreach ($pub as $p => $x) {
-                T::eq($x['content'], base64_decode($st['files']['hotspot/' . $p]['contents'] ?? ''), 'on the device: ' . $p . ($x['linked'] ? ' (linked)' : ''));
+                T::eq($x['expect'], base64_decode($st['files']['hotspot/' . $p]['contents'] ?? ''), 'on the device: ' . $p . ($x['linked'] ? ' (linked, device settings inside)' : ''));
             }
+            $loginOnDevice = base64_decode($st['files']['hotspot/login.html']['contents'] ?? '');
+            T::ok(str_contains($loginOnDevice, 'window.SN_CONFIG={') && str_contains($loginOnDevice, $dev['router_key']) && !str_contains($loginOnDevice, '<script src="sn-config.js">'), 'my login.html carries this device settings inside');
             T::eq($f['login.html'], base64_decode($st['files']['hotspot/login.orig.html']['contents']), 'login.orig.html');
             T::ok(isset($st['files']['hotspot/' . $t['slug'] . '.js'], $st['files']['hotspot/sn-config.js']), 'library and config beside the pages');
             T::eq('function hexMD5(){}', base64_decode($st['files']['hotspot/md5.js']['contents']), 'files not in the folder stay as they were');

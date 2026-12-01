@@ -24,9 +24,10 @@ final class HotspotSdk
     }
 
     /** محتوى ملف الإعداد الخاص بكل جهاز MikroTik */
-    public static function configJs(array $router): string
+    /** إعداد ربط جهاز MikroTik بالنظام (العنوان، المفتاح، المهلة، الدخول المباشر عند تعذّر الوصول) */
+    public static function config(array $router): array
     {
-        $cfg = [
+        return [
             'panel'    => Settings::panelUrl(),
             'key'      => $router['router_key'],
             'timeout'  => max(2, Settings::int('hotspot.timeout', 8)),
@@ -34,8 +35,26 @@ final class HotspotSdk
             'codeCase' => (string) Settings::get('hotspot.code_case', 'none'),
             'router'   => $router['name'],
         ];
+    }
+
+    public static function configJs(array $router): string
+    {
         return "/* إعداد ربط الهوتسبوت — " . $router['name'] . " — " . date('Y-m-d H:i') . " */\n"
-            . 'window.SN_CONFIG = ' . json_encode($cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ";\n";
+            . 'window.SN_CONFIG = ' . json_encode(self::config($router), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ";\n";
+    }
+
+    /**
+     * إعداد الجهاز داخل الصفحة المنشورة نفسها بدل وسم sn-config.js: متصفح الزبون قد يحتفظ بنسخة قديمة من الملف
+     * (بمفتاح جهاز حُذف أو أُضيف من جديد فيرد النظام «تعذّر التعرف على نقطة الاتصال»)، أما الصفحة فتأتي بإعداد
+     * الجهاز الحالي في كل فتح. الملف نفسه يبقى على الجهاز للصفحات المربوطة يدوياً. بلا «$(» ولا وسوم (HotspotPage::js).
+     */
+    public static function withConfig(string $html, array $router): string
+    {
+        $tag = '<script src="' . self::CONFIG_FILE . '"></script>';
+        if (!str_contains($html, $tag)) {
+            return $html;
+        }
+        return str_replace($tag, '<script>window.SN_CONFIG=' . HotspotPage::js(self::config($router)) . ';</script>', $html);
     }
 
     public static function sdkPath(): string
