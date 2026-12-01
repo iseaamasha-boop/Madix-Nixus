@@ -160,8 +160,17 @@
         form.appendChild(input);
       }
     }
+    form.__sn = true;
     document.body.appendChild(form);
     form.submit();
+  }
+
+  /** نموذج يُرسل إلى صفحة الدخول في جهاز MikroTik ($(link-login-only) أو /login) */
+  function toLogin(f) {
+    var mt = window.SN_MT || {};
+    var action = f.getAttribute('action') || '';
+    if (mt.linkLogin && (sameUrl(action, mt.linkLogin) || sameUrl(f.action, mt.linkLogin))) { return true; }
+    return /\/login(\?|$)/.test(String(f.action || action));
   }
 
   /**
@@ -181,6 +190,9 @@
       onError({ code: 'invalid', message: 'أدخل رقم الكرت.' });
       return;
     }
+    function direct() {
+      submitLogin(rawCode || code, rawPassword || password || rawCode || code, o);
+    }
     loading(true);
     request('POST', '/api/hotspot/login', {
       key: cfg.key,
@@ -192,9 +204,9 @@
       ip: o.ip != null ? o.ip : mt.ip
     }, function (res) {
       if (res.network) {
-        // تعذّر الوصول إلى النظام: الدخول المباشر بالبيانات المدخلة
+        // تعذّر الوصول إلى النظام: الدخول المباشر بالبيانات كما كُتبت (أسماء MikroTik وكلمات مروره بحالة أحرفها)
         if (cfg.fallback !== false) {
-          submitLogin(code, password || code, o);
+          direct();
         } else {
           loading(false);
           onError({ code: 'unavailable', message: 'تعذّر الاتصال. حاول مجدداً.' });
@@ -205,6 +217,11 @@
       if (d && d.ok) {
         if (o.onSuccess) { o.onSuccess(d); }
         submitLogin(d.username, d.password, o);
+        return;
+      }
+      // النظام لا يعرف هذا الجهاز ويترك القرار لجهاز MikroTik
+      if (d && d.fallback === true && cfg.fallback !== false) {
+        direct();
         return;
       }
       loading(false);
@@ -435,15 +452,34 @@
       || first(root, 'input, textarea', function (el) { return isTyping(el) && inputType(el) !== 'password'; });
   }
 
-  function findPassword(form) {
-    if (!form) { return null; }
-    return first(form, 'input[type="password"]') || first(form, 'input[name="password"]', function (el) { return isTyping(el); });
+  function findPassword(form, code) {
+    if (form) {
+      return first(form, 'input[type="password"]') || first(form, 'input[name="password"]', function (el) { return isTyping(el); });
+    }
+    return near(code, 'input[type="password"], input[name="password"]', function (el) { return isTyping(el) && el !== code; });
   }
 
-  function findSubmit(form) {
-    if (!form) { return null; }
-    return first(form, 'button[type="submit"], input[type="submit"], input[type="image"]')
-      || first(form, 'button', function (el) { return !el.getAttribute('type'); });
+  /** أقرب عنصر يطابق المحدِّد بعد حقل الكرت داخل حاويته (حتى خمسة مستويات): للصفحات التي حقولها بلا نموذج */
+  function near(code, sel, test) {
+    if (!code) { return null; }
+    for (var n = code.parentNode, depth = 0; n && n.nodeType === 1 && depth < 5; n = n.parentNode, depth++) {
+      var list = n.querySelectorAll(sel);
+      for (var i = 0; i < list.length; i++) {
+        var el = list[i];
+        if (el !== code && (code.compareDocumentPosition(el) & 4) && (!test || test(el))) { return el; }
+      }
+      if (n === document.body) { break; }
+    }
+    return null;
+  }
+
+  function findSubmit(form, code) {
+    var btn = form ? (first(form, 'button[type="submit"], input[type="submit"], input[type="image"]')
+      || first(form, 'button', function (el) { return !el.getAttribute('type'); })) : null;
+    // صفحة بلا نموذج، أو زر خارج النموذج: أول زر أو رابط أو عنصر بـ onclick بعد حقل الكرت
+    return btn || near(code, 'button, input[type="submit"], input[type="button"], input[type="image"], a, [onclick], [role="button"]', function (el) {
+      return !isTyping(el) && inputType(el) !== 'hidden' && shown(el);
+    });
   }
 
   function hasClass(el, c) { return (' ' + (el.className || '') + ' ').indexOf(' ' + c + ' ') !== -1; }
@@ -492,8 +528,8 @@
     if (!code) { st.bound = false; return; }
     if (!form && code.form) { form = code.form; }
     var pass = q(o.password);
-    if (!pass || !isTyping(pass)) { pass = findPassword(form || code.form); }
-    var submit = q(o.submit) || findSubmit(form);
+    if (!pass || !isTyping(pass)) { pass = findPassword(form || code.form, code); }
+    var submit = q(o.submit) || findSubmit(form || code.form, code);
     var box = null, ownBox = false;
     st.form = form; st.code = code; st.password = pass; st.submit = submit; st.bound = true;
 
@@ -581,6 +617,21 @@
       var k = e.keyCode || e.which;
       if (k === 13 && (e.target === code || (pass && e.target === pass))) { go(e); }
     }, true);
+    // دالة الصفحة نفسها ترسل نموذج MikroTik (form.submit() لا يطلق حدث submit): يمر أولاً عبر النظام بحقول الصفحة.
+    // حقل الكرت فارغ (تجربة مجانية مثلاً) يمر كما هو
+    var proto = window.HTMLFormElement && window.HTMLFormElement.prototype;
+    if (proto && proto.submit && !proto.submit.__sn) {
+      var nativeSubmit = proto.submit;
+      var guarded = function () {
+        if (!this.__sn && st.bound && st.code && normalize(st.code.value) !== '' && toLogin(this)) {
+          if (!st.busy) { go(null); }
+          return;
+        }
+        return nativeSubmit.apply(this, arguments);
+      };
+      guarded.__sn = true;
+      proto.submit = guarded;
+    }
     // الرجوع إلى الصفحة من ذاكرة المتصفح: الزر يعود جاهزاً
     window.addEventListener('pageshow', function () { if (st.busy) { setBusy(false); } });
     if (shown(code) && o.focus) { try { code.focus(); } catch (e) {} }
@@ -695,7 +746,7 @@
   if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', autoAds); } else { autoAds(); }
 
   window.SNHotspot = {
-    version: '1.4.0',
+    version: '1.5.0',
     config: cfg,
     login: login,
     auto: auto,

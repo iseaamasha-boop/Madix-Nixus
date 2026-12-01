@@ -24,7 +24,7 @@ const TENANT = process.env.MNX_TENANT || 'demo';
 const USER = process.env.MNX_USER || 'owner';
 const PASS = process.env.MNX_PASS || 'OwnerPass123';
 const DB = process.env.MNX_DB || ('mnxdev_' + TENANT.replace(/-/g, '_'));
-const ONLY = opt.only ? opt.only.split(',') : ['sdk', 'ready', 'custom', 'folder'];
+const ONLY = opt.only ? opt.only.split(',') : ['sdk', 'ready', 'custom', 'folder', 'linked'];
 const THEME = opt.theme || 'light';
 const HS = 'http://10.5.50.1';
 // متصفح أندرويد قديم (4.4) على هاتف صغير
@@ -466,6 +466,136 @@ async function customSuite(browser) {
 
 /** محتوى ملف zip: [اسم => Buffer] (الدليل المركزي، والضغط deflate أو بلا ضغط) */
 /**
+ * «صفحتي» كما يربطها النظام وينشرها (الكتلة الحقيقية من التنزيل المربوط) على جهاز MikroTik وهمي بهوية أندرويد قديم:
+ * كرت من النظام، وحساب مشترك، ومستخدم أُنشئ على جهاز MikroTik وحده — كل واحد يصل إلى الدخول على الجهاز
+ */
+async function linkedSuite(browser) {
+  console.log('\nlinked: my page as the system links it, login with a card, an account and a MikroTik user');
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const o = await ownerPage(browser);
+  const p = o.page;
+  await p.goto(BASE + '/' + TENANT + '/hotspot/page?tab=custom');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnx-linked-'));
+  fs.writeFileSync(path.join(dir, 'login.html'), STANDARD.replace('__BLOCK__', ''));
+  await p.setInputFiles('#hp-files', path.join(dir, 'login.html'));
+  await Promise.all([p.waitForNavigation(), p.click('[data-hp-send]')]);
+  fs.rmSync(dir, { recursive: true, force: true });
+  const linked = await p.evaluate(async (u) => (await fetch(u)).text(), BASE + '/' + TENANT + '/hotspot/page/custom/download/linked');
+  ok(/madix:begin/.test(linked), 'my page linked by the system');
+  await o.ctx.close();
+  const key = sql('SELECT router_key FROM routers WHERE is_active = 1 ORDER BY id LIMIT 1');
+  const sdkName = TENANT + '.js';
+  const files = { login: { body: linked }, 'sn-config.js': { body: (await fetchText(BASE + '/' + TENANT + '/hotspot/sdk/config/' + key + '.js')).text }, [sdkName]: { body: (await fetchText(BASE + '/' + TENANT + '/hotspot/sdk/' + sdkName)).text } };
+  const tryLogin = async (label, user, pass) => {
+    const ctx = await newContext(browser);
+    const answers = [];
+    await ctx.route('**/api/hotspot/login', async (route) => { const resp = await route.fetch(); const body = await resp.text(); try { answers.push(JSON.parse(body)); } catch (e) { answers.push({ raw: body.slice(0, 200), status: resp.status() }); } await route.fulfill({ response: resp, body }); });
+    const posts = await fakeRouter(ctx, files);
+    const page = await ctx.newPage();
+    const w = watch(page);
+    await page.goto(HS + '/login');
+    await page.waitForTimeout(500);
+    await page.fill('form[name=login] input[name=username]', user);
+    await page.fill('form[name=login] input[name=password]', pass);
+    await page.click('form[name=login] input[type=submit]');
+    await page.waitForSelector('#alogin', { timeout: 15000 }).catch(() => {});
+    const err = await page.$eval('.error, [data-sn-error]', (e) => e.textContent.trim()).catch(() => '');
+    const a = answers[0] || {};
+    console.log('    ' + label + ': system ' + JSON.stringify(a).slice(0, 160) + ' · posts ' + JSON.stringify(posts).slice(0, 200) + (err ? ' · error ' + err : '') + (w.errors.length ? ' · js ' + w.errors.join(' | ') : ''));
+    await ctx.close();
+    return { a, posts, err, errors: w.errors };
+  };
+  const card = sql("SELECT CONCAT(username, '|', COALESCE(password, '')) FROM cards WHERE status = 'new' AND is_disabled = 0 ORDER BY id DESC LIMIT 1 OFFSET 21").split('|');
+  const c = await tryLogin('card', card[0], card[1]);
+  ok(c.a.ok === true && c.posts.length === 1 && c.posts[0].username === c.a.username && c.posts[0].password === chapHash(String(c.a.password || '')), 'card from the system: one CHAP login to MikroTik');
+  ok(c.errors.length === 0, 'card: no JavaScript errors ' + c.errors.join(' | '));
+  // قوالب شائعة: رقم الكرت وحده، حقل وزر بلا نموذج (onclick)، وإرسال تلقائي بعد كتابة الرقم (form.submit() بلا حدث)
+  const SENDIN = '<form name="sendin" action="$(link-login-only)" method="post" style="display:none"><input type="hidden" name="username"><input type="hidden" name="password"><input type="hidden" name="dst" value="$(link-orig)"><input type="hidden" name="popup" value="true"></form>';
+  const variants = {
+    'card only': { page: '<!doctype html><html><head><meta charset="utf-8"><title>card</title></head><body>' + SENDIN
+      + "<script>function doLogin(){document.sendin.username.value=document.login.username.value;document.sendin.password.value=hexMD5('$(chap-id)'+document.login.username.value+'$(chap-challenge)');document.sendin.submit();return false;}</script>"
+      + '<form name="login" action="$(link-login-only)" method="post" onSubmit="return doLogin()"><input type="hidden" name="dst" value="$(link-orig)"><input type="hidden" name="popup" value="true"><input name="username" type="text" placeholder="رقم الكرت"><button type="submit">دخول</button><p class="error"></p></form></body></html>',
+      fill: async (pg, u) => { await pg.fill('form[name=login] input[name=username]', u); await pg.click('form[name=login] button'); }, same: true },
+    'no form': { page: '<!doctype html><html><head><meta charset="utf-8"><title>nf</title></head><body>' + SENDIN
+      + '<div class="box"><input id="user" type="text" placeholder="رقم الكرت"><input id="pass" type="password" placeholder="كلمة المرور"><a href="#" id="go" class="btn" onclick="doLogin();return false;">دخول</a></div>'
+      + "<script>function doLogin(){document.sendin.username.value=document.getElementById('user').value;document.sendin.password.value=hexMD5('$(chap-id)'+document.getElementById('pass').value+'$(chap-challenge)');document.sendin.submit();}</script></body></html>",
+      fill: async (pg, u, pw) => { await pg.fill('#user', u); await pg.fill('#pass', pw); await pg.click('#go'); } },
+    'auto submit': { page: '<!doctype html><html><head><meta charset="utf-8"><title>as</title></head><body>' + SENDIN
+      + '<div class="box"><input id="code" type="text" placeholder="رقم الكرت" oninput="if(this.value.length>=8){go()}"></div>'
+      + "<script>function go(){document.sendin.username.value=document.getElementById('code').value;document.sendin.password.value=document.getElementById('code').value;document.sendin.submit();}</script></body></html>",
+      fill: async (pg, u) => { await pg.fill('#code', u); }, same: true },
+  };
+  const sameCard = () => {
+    sql("UPDATE cards SET password = username WHERE id = (SELECT id FROM (SELECT id FROM cards WHERE status = 'new' AND is_disabled = 0 AND first_login_at IS NULL ORDER BY id DESC LIMIT 1 OFFSET 40) t)");
+    return sql("SELECT CONCAT(username, '|', password) FROM cards WHERE status = 'new' AND is_disabled = 0 AND first_login_at IS NULL AND password = username ORDER BY id DESC LIMIT 1").split('|');
+  };
+  const linkPage = async (html) => {
+    const vo = await ownerPage(browser);
+    await vo.page.goto(BASE + '/' + TENANT + '/hotspot/page?tab=custom');
+    const vd = fs.mkdtempSync(path.join(os.tmpdir(), 'mnx-variant-'));
+    fs.writeFileSync(path.join(vd, 'login.html'), html);
+    await vo.page.setInputFiles('#hp-files', path.join(vd, 'login.html'));
+    await Promise.all([vo.page.waitForNavigation(), vo.page.click('[data-hp-send]')]);
+    fs.rmSync(vd, { recursive: true, force: true });
+    const out = await vo.page.evaluate(async (u) => (await fetch(u)).text(), BASE + '/' + TENANT + '/hotspot/page/custom/download/linked');
+    await vo.ctx.close();
+    return out;
+  };
+  const run = async (fill, user, pass, opts) => {
+    const vctx = await newContext(browser);
+    const answers = [];
+    await vctx.route('**/api/hotspot/login', async (route) => {
+      if (opts && opts.offline) { await route.abort(); return; }
+      const resp = await route.fetch(); const body = await resp.text();
+      try { answers.push(JSON.parse(body)); } catch (e) { answers.push({ raw: body.slice(0, 120) }); }
+      await route.fulfill({ response: resp, body });
+    });
+    const vposts = await fakeRouter(vctx, files);
+    const vp = await vctx.newPage();
+    const vw = watch(vp);
+    await vp.goto(HS + '/login');
+    await vp.waitForTimeout(500);
+    await fill(vp, user, pass);
+    await vp.waitForSelector('#alogin', { timeout: 15000 }).catch(() => {});
+    await vctx.close();
+    return { a: answers[0] || {}, posts: vposts, errors: vw.errors };
+  };
+  for (const name of Object.keys(variants)) {
+    const v = variants[name];
+    files.login = { body: await linkPage(v.page) };
+    const vc = v.same ? sameCard() : card;
+    const r = await run(v.fill, vc[0], vc[1]);
+    console.log('    ' + name + ': system ' + JSON.stringify(r.a).slice(0, 110) + ' · posts ' + JSON.stringify(r.posts).slice(0, 140) + (r.errors.length ? ' · js ' + r.errors.join(' | ') : ''));
+    ok(r.a.ok === true && r.posts.length === 1 && r.posts[0].username === r.a.username && r.posts[0].password === chapHash(String(r.a.password || '')), name + ': the card goes through the system, one CHAP login to MikroTik');
+  }
+  // مستخدم أُنشئ على جهاز MikroTik وحده (من صفحة الجهاز في النظام): يدخل من صفحتي، وحالة أحرفه كما هي
+  files.login = { body: await linkPage(STANDARD.replace('__BLOCK__', '')) };
+  const mo = await ownerPage(browser);
+  await mo.page.goto(BASE + '/' + TENANT + '/routers/1');
+  const local = 'Mk.User' + String(Date.now()).slice(-5);
+  const added = await mo.page.evaluate(async (a) => {
+    const fd = new FormData();
+    fd.append('op', 'user_add'); fd.append('name', a.name); fd.append('password', 'Pa55word'); fd.append('profile', 'default'); fd.append('tab', 'users');
+    fd.append('_token', (document.querySelector('meta[name="csrf-token"]') || {}).content || '');
+    const r = await fetch(a.url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-CSRF-Token': (document.querySelector('meta[name="csrf-token"]') || {}).content || '' } });
+    return r.status;
+  }, { url: BASE + '/' + TENANT + '/routers/1/action', name: local });
+  await mo.ctx.close();
+  ok(added < 400, 'MikroTik user added on the device from the router page (' + added + ')');
+  const std = async (pg, u, pw) => { await pg.fill('form[name=login] input[name=username]', u); await pg.fill('form[name=login] input[name=password]', pw); await pg.click('form[name=login] input[type=submit]'); };
+  const m = await run(std, local, 'Pa55word');
+  console.log('    MikroTik user: system ' + JSON.stringify(m.a).slice(0, 110) + ' · posts ' + JSON.stringify(m.posts).slice(0, 140));
+  ok(m.a.ok === true && m.a.type === 'local' && m.posts.length === 1 && m.posts[0].username === local && m.posts[0].password === chapHash('Pa55word'), 'MikroTik user: accepted by the system, its name as written, one CHAP login');
+  const wrong = await run(std, local, 'wrong');
+  ok(wrong.a.ok === false && wrong.posts.length === 0, 'MikroTik user with a wrong password: refused with a message, nothing sent');
+  const off = await run(std, local, 'Pa55word', { offline: true });
+  ok(off.posts.length === 1 && off.posts[0].username === local && off.posts[0].password === chapHash('Pa55word'), 'system unreachable: direct login with the name and password as written (' + JSON.stringify(off.posts).slice(0, 80) + ')');
+  return { tryLogin };
+}
+
+/**
  * سكربتات الصفحات المضمّنة وملفات .js بمحلل حقيقي بقواعد ES5 (متصفحات أندرويد القديمة):
  * قائمة الأخطاء، أو null إن لم يكن espree مثبتاً
  */
@@ -731,6 +861,7 @@ async function folderSuite(browser) {
     if (ONLY.includes('ready')) { await readySuite(browser); }
     if (ONLY.includes('custom')) { await customSuite(browser); }
     if (ONLY.includes('folder')) { await folderSuite(browser); }
+    if (ONLY.includes('linked')) { await linkedSuite(browser); }
   } finally {
     await browser.close();
   }

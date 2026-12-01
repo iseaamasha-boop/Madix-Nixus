@@ -24,7 +24,7 @@ function load_state(string $f): array
     $s = json_decode((string) stream_get_contents($fh), true) ?: [];
     flock($fh, LOCK_UN);
     fclose($fh);
-    return $s + ['ros' => 7, 'version' => '7.16.2 (stable)', 'servers' => [], 'profiles' => [], 'files' => [], 'walled' => [], 'walled_ip' => [], 'log' => [], 'fail_fetch' => ''];
+    return $s + ['ros' => 7, 'version' => '7.16.2 (stable)', 'servers' => [], 'profiles' => [], 'files' => [], 'walled' => [], 'walled_ip' => [], 'users' => [], 'user_profiles' => [], 'log' => [], 'fail_fetch' => ''];
 }
 
 function save_state(string $f, array $s): void
@@ -161,7 +161,7 @@ function handle(array $words, string $stateFile): string
     $s = load_state($stateFile);
     $s['log'][] = ['cmd' => $cmd, 'args' => $args, 'where' => $where];
     $out = '';
-    $menus = ['/ip/hotspot' => 'servers', '/ip/hotspot/profile' => 'profiles', '/ip/hotspot/walled-garden' => 'walled', '/ip/hotspot/walled-garden/ip' => 'walled_ip'];
+    $menus = ['/ip/hotspot' => 'servers', '/ip/hotspot/profile' => 'profiles', '/ip/hotspot/walled-garden' => 'walled', '/ip/hotspot/walled-garden/ip' => 'walled_ip', '/ip/hotspot/user' => 'users', '/ip/hotspot/user/profile' => 'user_profiles'];
     switch (true) {
         case $cmd === '/login':
             $out = done([], $tag);
