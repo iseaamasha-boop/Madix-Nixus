@@ -445,6 +445,7 @@ return static function (Router $r): void {
     $r->post('/hotspot/page/custom', [\App\Controllers\HotspotPageController::class, 'upload'], $page);
     $r->post('/hotspot/page/custom/read', [\App\Controllers\HotspotPageController::class, 'readFromRouter'], $page);
     $r->get('/hotspot/page/custom/source', [\App\Controllers\HotspotPageController::class, 'source'], $page);
+    $r->get('/hotspot/page/custom/preview', [\App\Controllers\HotspotPageController::class, 'filePreview'], $page);
     $r->post('/hotspot/page/custom/selectors', [\App\Controllers\HotspotPageController::class, 'saveSelectors'], $page);
     $r->get('/hotspot/page/custom/download/{which:orig|linked}', [\App\Controllers\HotspotPageController::class, 'download'], $page);
     $r->get('/hotspot/page/custom/zip/{which:orig|linked}', [\App\Controllers\HotspotPageController::class, 'zip'], $page);

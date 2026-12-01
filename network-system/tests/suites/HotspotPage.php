@@ -521,6 +521,18 @@ return [
             T::eq('img/a b.png', HotspotBundle::cleanPath('\\img\\\\a b.png'), 'backslashes and doubled slashes');
             T::eq('login.html', HotspotBundle::canonical('LOGIN.htm'));
             T::eq('xml/Login.HTM', HotspotBundle::canonical('xml/Login.HTM'), 'only MikroTik pages at the root are renamed');
+            // نسخ المتصفح وأنظمة التشغيل
+            foreach (['login (1).html' => 'login.html', 'login(2).html' => 'login.html', 'status-2.html' => 'status.html', 'error - Copy.html' => 'error.html', 'Logout copy.htm' => 'logout.html',
+                'login.orig.html' => 'login.orig.html', 'terms (1).html' => 'terms (1).html'] as $in => $want) {
+                T::eq($want, HotspotBundle::canonical($in), 'canonical: ' . $in);
+            }
+            $two = HotspotBundle::intake([['path' => null, 'name' => 'login (1).html', 'bytes' => '<html><body>copy</body></html>'], ['path' => null, 'name' => 'login.html', 'bytes' => $f['login.html']]]);
+            T::eq($f['login.html'], $two['files']['login.html']['bytes'] ?? null, 'the exactly named page wins over its copy');
+            T::eq([['login (1).html', 'اسم مكرر']], $two['skipped'], 'the copy is reported');
+            // جذر ملف مضغوط لمجلد قالب بلا login.html، ولا يُحذف مجلد الصور وحده
+            T::eq('Template/hotspot', HotspotBundle::root(['Template/hotspot/index.html', 'Template/hotspot/css/a.css']), 'single top folders with pages');
+            T::eq('', HotspotBundle::root(['img/a.png', 'img/b.png']), 'a folder of images keeps its folder');
+            T::eq('', HotspotBundle::root(['index.html', 'img/a.png']), 'pages at the top');
         } finally {
             Tenant::leave();
         }
@@ -585,7 +597,9 @@ return [
         }
         $zip = $zipOf($env->dir . '/up.zip', $entries + ['hotspot/sn-config.js' => 'old']);
         $h->get($t['path'] . '/hotspot/page');
-        T::status(302, $h->upload($t['path'] . '/hotspot/page/custom', [], ['files[0]' => [$zip, 'my-page.zip', 'application/zip']]));
+        $up = $h->upload($t['path'] . '/hotspot/page/custom', [], ['files[0]' => [$zip, 'my-page.zip', 'application/zip']]);
+        T::status(302, $up);
+        T::contains('preview=1', $up['location'], 'the preview opens after the upload');
         T::eq($f['login.html'], $pdo->query("SELECT original FROM hotspot_pages WHERE mode = 'custom'")->fetchColumn(), 'login.html from the zip');
         $rows = $pdo->query('SELECT path, role, origin, content, size, sha1 FROM hotspot_page_files ORDER BY path')->fetchAll();
         $byPath = array_column($rows, null, 'path');
@@ -631,6 +645,24 @@ return [
         T::status(422, $bad, 'broken zip refused');
         T::contains('broken.zip', (string) ($bad['json']['message'] ?? ''));
         T::eq($before, (int) $pdo->query('SELECT COUNT(*) FROM hotspot_page_files')->fetchColumn(), 'nothing changed');
+        // معاينة كل ملف بنوعه: الصفحات بقيم تجريبية وأنماطها وصورها، والصور data:، والأنماط نصاً، والمسار المجهول 404
+        $pv = static fn (string $path): array => $h->ajax('GET', $t['path'] . '/hotspot/page/custom/preview?path=' . rawurlencode($path));
+        $sp = $pv('status.html');
+        T::eq(['page', 'status'], [$sp['json']['kind'] ?? null, $sp['json']['role'] ?? null], 'status.html is a page');
+        T::contains('d0012345', (string) ($sp['json']['html'] ?? ''), 'page with sample MikroTik values');
+        T::contains('url("data:image/png;base64,', (string) ($sp['json']['html'] ?? ''), 'its stylesheet and the image the stylesheet uses inlined');
+        T::eq(['image', 'data:image/png;base64,' . base64_encode($f['img/logo.png'])], [$pv('img/logo.png')['json']['kind'] ?? null, $pv('img/logo.png')['json']['data'] ?? null], 'image as data:');
+        T::eq(['text', $f['css/style.css']], [$pv('css/style.css')['json']['kind'] ?? null, $pv('css/style.css')['json']['text'] ?? null], 'stylesheet as text');
+        T::eq('page', $pv('login.html')['json']['kind'] ?? null, 'login.html');
+        T::eq('page', $pv('xml/login.html')['json']['kind'] ?? null, 'any page of the folder');
+        T::status(404, $pv('../config/config.php'), 'unsafe path');
+        T::status(404, $pv('img/none.png'), 'unknown file');
+        T::ok(!preg_match('/[\x{0600}-\x{06FF}]/u', $sp['body']) && str_contains((string) $sp['json']['html'], 'خروج'), 'the customer\'s Arabic travels escaped');
+        $h->get($t['path'] . '/lang/en');
+        T::contains('dir="ltr"', $h->get($t['path'] . '/hotspot/page?tab=custom')['body'], 'English interface on');
+        T::contains('خروج', (string) ($pv('status.html')['json']['html'] ?? ''), 'English interface: the customer\'s page is not translated');
+        T::contains('خروج', (string) ($h->ajax('GET', $t['path'] . '/hotspot/page/custom/source?page=status')['json']['html'] ?? ''), 'English interface: picker source not translated');
+        $h->get($t['path'] . '/lang/ar');
         // المعاينة: الصفحة بقيم تجريبية والأنماط والصور مضمّنة، وصفحة غير موجودة 404
         $src = $h->ajax('GET', $t['path'] . '/hotspot/page/custom/source?page=status');
         T::ok(($src['json']['ok'] ?? false), 'status preview');
@@ -675,6 +707,23 @@ return [
         foreach (['hotspot.page.upload', 'hotspot.page.file_delete', 'hotspot.page.delete'] as $a) {
             T::ok((int) $pdo->query("SELECT COUNT(*) FROM audit_log WHERE action = '$a'")->fetchColumn() >= 1, 'audit: ' . $a);
         }
+        // صفحة الدخول باسم آخر في مجلد قالب (index.html) ولا login.html في المجلد: هي صفحة الدخول
+        $h->get($t['path'] . '/hotspot/page');
+        $tpl = $zipOf($env->dir . '/tpl.zip', ['Template/index.html' => $f['login.html'], 'Template/terms/terms.html' => '<html><body>t</body></html>', 'Template/css/style.css' => $f['css/style.css']]);
+        T::status(302, $h->upload($t['path'] . '/hotspot/page/custom', [], ['files[0]' => [$tpl, 'tpl.zip', 'application/zip']]));
+        T::eq($f['login.html'], $pdo->query("SELECT original FROM hotspot_pages WHERE mode = 'custom'")->fetchColumn(), 'index.html became login.html');
+        T::eq(['css/style.css', 'terms/terms.html'], $pdo->query('SELECT path FROM hotspot_page_files ORDER BY path')->fetchAll(PDO::FETCH_COLUMN), 'the rest under the template folder');
+        $settings = json_decode((string) $pdo->query("SELECT settings FROM hotspot_pages WHERE mode = 'custom'")->fetchColumn(), true);
+        T::eq('index.html', $settings['report']['login_from'] ?? null, 'reported');
+        T::contains('index.html', $h->get($t['path'] . '/hotspot/page?tab=custom')['body'], 'shown in the folder');
+        // وحين يكون login.html موجوداً تبقى الصفحة الأخرى باسمها
+        file_put_contents($env->dir . '/about.html', "<html><body>عن الشبكة</body></html>\n");
+        $h->get($t['path'] . '/hotspot/page');
+        $h->upload($t['path'] . '/hotspot/page/custom', [], ['files[0]' => [$env->dir . '/about.html', 'about.html', 'text/html']]);
+        T::eq($f['login.html'], $pdo->query("SELECT original FROM hotspot_pages WHERE mode = 'custom'")->fetchColumn(), 'login.html kept');
+        T::eq(1, (int) $pdo->query("SELECT COUNT(*) FROM hotspot_page_files WHERE path = 'about.html'")->fetchColumn(), 'about.html added under its name');
+        $h->get($t['path'] . '/hotspot/page');
+        $h->post($t['path'] . '/hotspot/page/custom/delete');
         // صلاحية: موظف بلا hotspot.manage لا يرفع ولا يحذف
         $env->employee('hpu', 'hpviewer', 'ViewPass123', ['routers.view']);
         $v = $env->owner('hpu', ['hpviewer', 'ViewPass123']);

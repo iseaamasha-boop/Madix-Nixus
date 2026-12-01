@@ -417,6 +417,10 @@ async function customSuite(browser) {
   await p.setInputFiles('#hp-files', file);
   await Promise.all([p.waitForNavigation(), p.click('[data-tab-panel="custom"] form[action$="/hotspot/page/custom"] .btn-primary')]);
   fs.rmSync(dir, { recursive: true, force: true });
+  // بعد الرفع تُفتح معاينة الصفحة: تُغلق للمتابعة
+  ok(await p.waitForSelector('[data-hp-preview-dialog][open]', { timeout: 8000 }).then(() => true).catch(() => false), 'preview opened after the upload');
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => !document.querySelector('[data-hp-preview-dialog]').open, null, { timeout: 3000 }).catch(() => {});
   await p.click('[data-hp-modes] [data-tab="custom"]');
   const sandbox = await p.$eval('[data-hp-picker]', (f) => f.getAttribute('sandbox'));
   ok(!/allow-scripts|allow-same-origin/.test(sandbox || ''), 'picker frame without allow-scripts and allow-same-origin (' + sandbox + ')');
@@ -524,6 +528,41 @@ async function folderSuite(browser) {
   ok(['login.html', 'status.html', 'error.html'].every((x) => chips.includes(x)), 'linked pages marked: ' + chips.join(', '));
   const width = await p.evaluate(() => ({ w: document.documentElement.scrollWidth, vw: innerWidth }));
   ok(width.w <= width.vw + 1, '390px: the page fits the phone (' + width.w + ')');
+  // نافذة المعاينة تُفتح وحدها بعد الرفع على صفحة الدخول، والسهمان ينقلان بين ملفات المجلد
+  const pv = await p.waitForSelector('[data-hp-preview-dialog][open] [data-hp-pv-body] iframe', { timeout: 8000 }).then(() => true).catch(() => false);
+  ok(pv, 'the preview opens by itself after the upload');
+  ok(!/[?&]preview=1/.test(p.url()), 'and the link no longer asks for it (a refresh does not open it again)');
+  const head = await p.$eval('[data-hp-preview-dialog]', (d) => ({ name: d.querySelector('[data-hp-pv-name]').textContent, count: d.querySelector('[data-hp-pv-count]').textContent, sandbox: d.querySelector('iframe').getAttribute('sandbox'), src: d.querySelector('iframe').getAttribute('srcdoc') || '' }));
+  ok(head.name === 'login.html' && /^1 \/ \d+$/.test(head.count), 'login.html first: ' + head.name + ' ' + head.count);
+  ok(head.sandbox === '' && !/<script/i.test(head.src) && /data:image\/png;base64/.test(head.src), 'page in a fully sandboxed phone frame, with its logo, without scripts');
+  const seen = {};
+  for (let i = 0; i < 12; i++) {
+    const cur = await p.$eval('[data-hp-pv-name]', (e) => e.textContent);
+    await p.waitForFunction(() => !document.querySelector('[data-hp-pv-body]').hasAttribute('aria-busy'), null, { timeout: 8000 }).catch(() => {});
+    seen[cur] = await p.$eval('[data-hp-pv-body]', (b) => {
+      const img = b.querySelector('img');
+      if (img) { return img.complete && img.naturalWidth > 0 ? 'image' : 'broken image'; }
+      if (b.querySelector('pre')) { return 'text:' + b.querySelector('pre').textContent.slice(0, 10); }
+      return b.querySelector('iframe') ? 'page' : 'empty';
+    });
+    if (await p.$eval('[data-hp-pv-next]', (n) => n.disabled)) { break; }
+    await p.click('[data-hp-pv-next]');
+    await p.waitForFunction((c) => document.querySelector('[data-hp-pv-name]').textContent !== c, cur, { timeout: 5000 }).catch(() => {});
+  }
+  ok(seen['status.html'] === 'page' && seen['error.html'] === 'page', 'pages shown: ' + JSON.stringify(seen));
+  ok(seen['img/logo.png'] === 'image', 'image shown');
+  ok(/^text:body/.test(seen['css/style.css'] || ''), 'stylesheet shown as text');
+  await p.keyboard.press('ArrowRight');
+  await p.waitForTimeout(500);
+  ok(await p.$eval('[data-hp-pv-name]', (e) => e.textContent) !== Object.keys(seen).pop(), 'the arrow key goes back (right to left)');
+  await p.click('[data-hp-preview-dialog] [data-modal-close]');
+  ok(!(await p.$eval('[data-hp-preview-dialog]', (d) => d.open)), 'closed');
+  // من قائمة الملفات: معاينة ملف بعينه
+  await p.click('[data-hp-folder-list] [data-hp-file="img/logo.png"] [data-hp-preview]');
+  await p.waitForSelector('[data-hp-preview-dialog][open] [data-hp-pv-body] img', { timeout: 8000 }).catch(() => {});
+  ok(await p.$eval('[data-hp-pv-name]', (e) => e.textContent) === 'img/logo.png', 'preview from the file row');
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(300);
   // معاينة صفحة الحالة من المجلد: الأنماط مضمّنة، والإطار بلا سكربتات
   await p.click('[data-hp-custom-pages] [data-page="status"]');
   await p.waitForFunction(() => /d0012345/.test((document.querySelector('[data-hp-picker]') || {}).getAttribute('srcdoc') || ''), null, { timeout: 8000 }).catch(() => {});

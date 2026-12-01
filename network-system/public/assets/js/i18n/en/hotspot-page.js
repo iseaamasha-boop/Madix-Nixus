@@ -15,6 +15,135 @@
   function json(r) { return r.json(); }
   function kb(b) { return (b / 1024).toFixed(1) + 'KB'; }
 
+  // نسخة للعرض only: بلا سكربتات and no إطارات and no Transfer Automatic and no معالجات أحداث
+  function sanitize(copy) {
+    $$('script, noscript, iframe, object, embed, base, meta[http-equiv]', copy).forEach(function (x) { x.parentNode.removeChild(x); });
+    $$('*', copy).forEach(function (el) {
+      for (var a = el.attributes.length - 1; a >= 0; a--) {
+        var at = el.attributes[a];
+        if (/^on/i.test(at.name) || /^\s*javascript:/i.test(at.value) || at.name === 'target' || at.name === 'formaction') { el.removeAttribute(at.name); }
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Preview Files “My page”: Page in Border Mobile معزول (بلا سكربتات) بأنماطها وصورها, and Image and Font والصوت والفيديو
+  // كما هي, والأنماط والسكربتات and Texts نصاً; والسهمان ينقلان بين Folder files بترتيبها
+  // ------------------------------------------------------------------
+  (function () {
+    var dlg = $('[data-hp-preview-dialog]');
+    if (!dlg) { return; }
+    var body = $('[data-hp-pv-body]', dlg), nameEl = $('[data-hp-pv-name]', dlg), metaEl = $('[data-hp-pv-meta]', dlg), countEl = $('[data-hp-pv-count]', dlg);
+    var prevBtn = $('[data-hp-pv-prev]', dlg), nextBtn = $('[data-hp-pv-next]', dlg), dl = $('[data-hp-pv-download]', dlg);
+    var current = null, seq = 0, fontSeq = 0;
+    var files = function () { return $$('[data-hp-file]').map(function (li) { return li.getAttribute('data-hp-file'); }); };
+    var row = function (path) { return $$('[data-hp-file]').filter(function (li) { return li.getAttribute('data-hp-file') === path; })[0] || null; };
+    var el = function (tag, cls, text) {
+      var n = document.createElement(tag);
+      if (cls) { n.className = cls; }
+      if (text != null) { n.textContent = text; }
+      return n;
+    };
+    var clear = function () { while (body.firstChild) { body.removeChild(body.firstChild); } };
+
+    var draw = function (d) {
+      clear();
+      if (d.kind === 'page') {
+        var copy = new DOMParser().parseFromString(d.html, 'text/html');
+        sanitize(copy);
+        $$('a[href]', copy).forEach(function (a) { a.setAttribute('href', '#'); });
+        var phone = el('div', 'hp-phone hp-pv-phone'), screen = el('div', 'hp-screen'), frame = el('iframe');
+        frame.setAttribute('title', d.path);
+        frame.setAttribute('sandbox', '');
+        frame.setAttribute('srcdoc', '<!DOCTYPE html>' + copy.documentElement.outerHTML);
+        screen.appendChild(frame);
+        phone.appendChild(screen);
+        body.appendChild(phone);
+      } else if (d.kind === 'image') {
+        var box = el('div', 'hp-pv-img'), img = el('img');
+        img.alt = '';
+        img.onload = function () { if (current === d.path && img.naturalWidth) { metaEl.textContent += ' · ' + img.naturalWidth + '×' + img.naturalHeight; } };
+        img.src = d.data;
+        box.appendChild(img);
+        body.appendChild(box);
+      } else if (d.kind === 'font') {
+        var family = 'hp-pv-font-' + (++fontSeq);
+        var st = el('style');
+        st.textContent = "@font-face{font-family:'" + family + "';src:url(" + d.data + ')}';
+        var sample = el('div', 'hp-pv-font');
+        sample.style.fontFamily = "'" + family + "', sans-serif";
+        sample.appendChild(el('div', '', 'أبجد هوز حطي كلمن سعفص قرشت'));
+        sample.appendChild(el('div', '', '0123456789 ٠١٢٣٤٥٦٧٨٩'));
+        sample.appendChild(el('div', '', 'ABCDEFGHIJKLM abcdefghijklm'));
+        body.appendChild(st);
+        body.appendChild(sample);
+      } else if (d.kind === 'media') {
+        var media = el(/^video\//.test(d.mime) ? 'video' : 'audio', 'hp-pv-media');
+        media.controls = true;
+        media.preload = 'metadata';
+        media.src = d.data;
+        body.appendChild(media);
+      } else {
+        body.appendChild(el('pre', 'hp-pv-code', d.text + (d.cut ? '\n…' : '')));
+        body.lastChild.setAttribute('dir', 'ltr');
+      }
+    };
+
+    var show = function (path) {
+      var list = files(), i = list.indexOf(path), li = row(path), my = ++seq;
+      if (i < 0) { return; }
+      current = path;
+      nameEl.textContent = path;
+      metaEl.textContent = li ? li.getAttribute('data-role') : '';
+      countEl.textContent = (i + 1) + ' / ' + list.length;
+      prevBtn.disabled = i <= 0;
+      nextBtn.disabled = i >= list.length - 1;
+      dl.setAttribute('href', li ? li.getAttribute('data-download') : '#');
+      clear();
+      body.appendChild(el('span', 'spinner'));
+      body.setAttribute('aria-busy', 'true');
+      if (!dlg.open && window.SN) { SN.openModal(dlg); }
+      fetch(dlg.getAttribute('data-url') + '?path=' + encodeURIComponent(path), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then(json).then(function (d) {
+          if (my !== seq) { return; }
+          body.removeAttribute('aria-busy');
+          if (!d || !d.ok) { clear(); body.appendChild(el('div', 'hp-pv-error', (d && d.message) || 'The file could not be shown.')); return; }
+          metaEl.textContent = (li ? li.getAttribute('data-role') + ' · ' : '') + kb(d.size);
+          draw(d);
+        })['catch'](function () {
+          if (my !== seq) { return; }
+          body.removeAttribute('aria-busy');
+          clear();
+          body.appendChild(el('div', 'hp-pv-error', 'The file could not be shown.'));
+        });
+    };
+    var step = function (d) {
+      var list = files(), i = list.indexOf(current);
+      if (list[i + d] !== undefined) { show(list[i + d]); }
+    };
+    prevBtn.addEventListener('click', function () { step(-1); });
+    nextBtn.addEventListener('click', function () { step(1); });
+    // الأسهم in panel المفاتيح باتجاه Page: in العربية السهم الأيسر للتالي
+    document.addEventListener('keydown', function (e) {
+      if (!dlg.open || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) { return; }
+      if (e.target && /^(INPUT|TEXTAREA|SELECT|VIDEO|AUDIO)$/.test(e.target.tagName)) { return; }
+      var rtl = (document.documentElement.getAttribute('dir') || 'rtl') === 'rtl';
+      step((e.key === 'ArrowLeft') === rtl ? 1 : -1);
+      e.preventDefault();
+    });
+    dlg.addEventListener('close', function () { seq++; current = null; clear(); });
+    document.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-hp-preview]') : null;
+      if (b) { e.preventDefault(); show(b.getAttribute('data-hp-preview')); }
+    });
+    // yet Upload: تُفتح Preview Login page (or أول File), ويُحذف الطلب from Link
+    if (/[?&]preview=1(&|$)/.test(location.search)) {
+      var first = files();
+      if (window.history && history.replaceState) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])preview=1(&|$)/, function (m, a, b) { return b ? a : ''; }) + location.hash); }
+      if (first.length) { show(first.indexOf('login.html') > -1 ? 'login.html' : first[0]); }
+    }
+  })();
+
   // وضع النشر يتبع التبويب الظاهر
   var modeInput = $('[data-hp-mode]');
   $$('[data-hp-modes] [data-tab]').forEach(function (t) {
@@ -151,7 +280,7 @@
       show();
       var next = function () {
         if (i >= n) {
-          location.href = location.pathname + '?tab=custom';
+          location.href = location.pathname + '?tab=custom&preview=1';
           return;
         }
         var fd = new FormData();
@@ -258,17 +387,6 @@
   }
 
   // نسخة Show: بلا سكربتات and no معالجات, وكل Field وزر يبلّغ عن النقر owes
-  // نسخة للعرض only: بلا سكربتات and no إطارات and no Transfer Automatic and no معالجات أحداث
-  function sanitize(copy) {
-    $$('script, noscript, iframe, object, embed, base, meta[http-equiv]', copy).forEach(function (x) { x.parentNode.removeChild(x); });
-    $$('*', copy).forEach(function (el) {
-      for (var a = el.attributes.length - 1; a >= 0; a--) {
-        var at = el.attributes[a];
-        if (/^on/i.test(at.name) || /^\s*javascript:/i.test(at.value) || at.name === 'target' || at.name === 'formaction') { el.removeAttribute(at.name); }
-      }
-    });
-  }
-
   function render() {
     var copy = new DOMParser().parseFromString(source, 'text/html');
     var list = $$(CANDIDATES, copy.body);

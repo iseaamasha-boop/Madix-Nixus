@@ -179,6 +179,7 @@ $accept = '.zip,' . implode(',', array_map(static fn (string $x): string => '.' 
         <div class="panel-head">
           <h3><?= icon('folder') ?>المجلد <span class="sub">الملفات: <?= num(count($folderFiles)) ?> · <?= e($kb($folderBytes)) ?></span></h3>
           <div class="panel-tools">
+            <button type="button" class="btn btn-sm" data-hp-preview="<?= e($hasCustom ? 'login.html' : (string) $folderFiles[0]['path']) ?>"><?= icon('eye') ?>معاينة</button>
             <form method="post" action="<?= e(url('/hotspot/page/custom/delete')) ?>" data-confirm="حذف صفحتي وكل ملفاتها من النظام؟ الأجهزة المنشورة عليها تبقى كما هي.">
               <?= csrf_field() ?><button class="btn btn-sm btn-ghost text-danger"><?= icon('trash-2') ?>حذف الكل</button>
             </form>
@@ -186,16 +187,18 @@ $accept = '.zip,' . implode(',', array_map(static fn (string $x): string => '.' 
         </div>
         <ul class="hp-files">
           <?php foreach ($folderFiles as $f): $role = (string) $f['role']; $isPage = isset(HotspotBundle::PAGES[(string) $f['path']]); $linked = $linkedPages[(string) $f['path']] ?? null; ?>
-          <li class="hp-file<?= $isPage ? ' is-page' : '' ?>">
+          <?php $dl = (int) $f['id'] > 0 ? url('/hotspot/page/custom/file/' . (int) $f['id']) : url('/hotspot/page/custom/download/orig'); ?>
+          <li class="hp-file<?= $isPage ? ' is-page' : '' ?>" data-hp-file="<?= e((string) $f['path']) ?>" data-download="<?= e($dl) ?>" data-role="<?= e($roleLabel[$role] ?? '') ?>">
             <span class="hp-file-icon" aria-hidden="true"><?= icon($isPage || $role === 'page' ? 'file-code-2' : ($roleIcon[$role] ?? 'file-text')) ?></span>
             <span class="hp-file-main">
-              <span class="hp-file-path mono" dir="ltr"><?= e((string) $f['path']) ?></span>
+              <button type="button" class="hp-file-path mono" dir="ltr" data-hp-preview="<?= e((string) $f['path']) ?>"><?= e((string) $f['path']) ?></button>
               <span class="hp-file-meta"><?= e($roleLabel[$role] ?? '') ?> · <?= e($kb((int) $f['size'])) ?>
                 <?php if ($linked === true): ?><span class="hp-chip is-ok"><?= icon('link') ?>مربوطة</span><?php elseif ($linked === false): ?><span class="hp-chip is-warn"><?= icon('link') ?>مربوطة يدوياً</span><?php endif; ?>
               </span>
             </span>
             <span class="hp-file-tools">
-              <a class="btn btn-ghost btn-icon btn-sm" href="<?= e((int) $f['id'] > 0 ? url('/hotspot/page/custom/file/' . (int) $f['id']) : url('/hotspot/page/custom/download/orig')) ?>" title="تنزيل" aria-label="تنزيل <?= e((string) $f['path']) ?>"><?= icon('download') ?></a>
+              <button type="button" class="btn btn-ghost btn-icon btn-sm" data-hp-preview="<?= e((string) $f['path']) ?>" title="معاينة" aria-label="معاينة <?= e((string) $f['path']) ?>"><?= icon('eye') ?></button>
+              <a class="btn btn-ghost btn-icon btn-sm" href="<?= e($dl) ?>" title="تنزيل" aria-label="تنزيل <?= e((string) $f['path']) ?>"><?= icon('download') ?></a>
               <?php if ((int) $f['id'] > 0): ?>
               <form method="post" action="<?= e(url('/hotspot/page/custom/file/' . (int) $f['id'] . '/delete')) ?>" data-confirm="حذف <?= e((string) $f['path']) ?> من صفحتي؟">
                 <?= csrf_field() ?><button class="btn btn-ghost btn-icon btn-sm text-danger" title="حذف" aria-label="حذف <?= e((string) $f['path']) ?>"><?= icon('trash-2') ?></button>
@@ -288,6 +291,21 @@ $accept = '.zip,' . implode(',', array_map(static fn (string $x): string => '.' 
     </div>
   </div>
 </div>
+
+<?php if ($folderFiles): ?>
+<dialog class="modal modal-lg hp-pv" id="m-hp-preview" data-hp-preview-dialog data-url="<?= e(url('/hotspot/page/custom/preview')) ?>" aria-labelledby="hp-pv-title">
+  <div class="modal-head">
+    <h3 id="hp-pv-title"><?= icon('eye') ?><span class="hp-pv-name mono" dir="ltr" data-hp-pv-name></span><span class="hp-pv-meta" data-hp-pv-meta></span></h3>
+    <button type="button" class="btn btn-ghost btn-icon btn-sm" data-modal-close aria-label="إغلاق"><?= icon('x') ?></button>
+  </div>
+  <div class="modal-body hp-pv-body" data-hp-pv-body></div>
+  <div class="modal-foot hp-pv-foot">
+    <button type="button" class="btn btn-sm" data-hp-pv-prev aria-label="الملف السابق"><?= icon('chevron-right') ?>السابق</button>
+    <span class="hp-pv-mid"><span class="hp-pv-count" data-hp-pv-count></span><a class="btn btn-sm btn-ghost" href="#" data-hp-pv-download><?= icon('download') ?>تنزيل</a></span>
+    <button type="button" class="btn btn-sm" data-hp-pv-next aria-label="الملف التالي">التالي<?= icon('chevron-left') ?></button>
+  </div>
+</dialog>
+<?php endif; ?>
 
 <form class="panel mt-3" method="post" action="<?= e(url('/hotspot/page/deploy')) ?>" data-bulk-scope>
   <?= csrf_field() ?>

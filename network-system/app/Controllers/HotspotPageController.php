@@ -339,7 +339,8 @@ final class HotspotPageController extends Controller
             flash('success', $message);
             return json_response(['ok' => true, 'message' => $message, 'saved' => $saved, 'skipped' => count($skipped)]);
         }
-        return $this->ok($message, '/hotspot/page', $back);
+        // بعد الرفع تُفتح معاينة الصفحة
+        return $this->ok($message, '/hotspot/page', $back + ['preview' => '1']);
     }
 
     /** قراءة مجلد صفحة الهوتسبوت كاملاً من جهاز MikroTik (RouterOS 7.13 فأحدث): يستبدل مجلد «صفحتي» */
@@ -440,20 +441,69 @@ final class HotspotPageController extends Controller
         if (!isset($texts[$page . '.html']) || ($page === 'login' && (!$row || (string) $row['original'] === ''))) {
             return json_response(['ok' => false], 404);
         }
-        $vars = $page === 'login'
-            ? HotspotPage::sampleVars(['chap-id' => '\\371', 'chap-challenge' => '\\357\\015', 'username' => ''])
-            : HotspotPage::sampleVars($page === 'error' ? ['error' => 'invalid username or password'] : []);
-        $html = HotspotBundle::inline(HotspotPage::servlet($texts[$page . '.html'], $vars), $page . '.html', $texts);
+        $html = HotspotBundle::inline(HotspotPage::servlet($texts[$page . '.html'], $this->sampleFor($page . '.html')), $page . '.html', $texts);
         if ($page !== 'login') {
-            return json_response(['ok' => true, 'html' => $html]);
+            return $this->customerJson(['ok' => true, 'html' => $html]);
         }
         $original = (string) $row['original'];
-        return json_response([
+        return $this->customerJson([
             'ok' => true,
             'html' => $html,
             'detect' => array_diff_key(HotspotPage::detect($original), ['selectors' => 1]),
             'selectors' => (array) json_decode((string) ($row['selectors'] ?? ''), true),
         ]);
+    }
+
+    /**
+     * معاينة ملف من مجلد «صفحتي»: الصفحات بقيم MikroTik تجريبية وأنماطها وصورها مضمّنة (تُعرض في إطار معزول بلا سكربتات)،
+     * والصور والخطوط والوسائط بصيغة data: (تُعرض في img وvideo وaudio وخط، فلا يعمل فيها سكربت)، والأنماط والسكربتات والنصوص نصاً.
+     */
+    public function filePreview(Request $request): Response
+    {
+        $row = HotspotPage::row('custom');
+        $path = HotspotBundle::cleanPath($request->str('path'));
+        $files = HotspotBundle::all($row);
+        if ($path === null || !isset($files[$path])) {
+            return json_response(['ok' => false, 'message' => 'الملف غير موجود.'], 404);
+        }
+        $content = $files[$path];
+        $ext = HotspotBundle::ext($path);
+        $role = HotspotBundle::role($path);
+        $out = ['ok' => true, 'path' => $path, 'size' => strlen($content), 'role' => $role];
+        if ($ext === 'html' || $ext === 'htm') {
+            $out['kind'] = 'page';
+            $out['html'] = HotspotBundle::inline(HotspotPage::servlet($content, $this->sampleFor($path)), $path, $files);
+        } elseif (in_array($role, ['image', 'font', 'media'], true)) {
+            $out['kind'] = $role;
+            $out['mime'] = HotspotBundle::MIME[$ext] ?? 'application/octet-stream';
+            $out['data'] = 'data:' . $out['mime'] . ';base64,' . base64_encode($content);
+        } else {
+            $out['kind'] = 'text';
+            $text = mb_check_encoding($content, 'UTF-8') ? $content : mb_convert_encoding($content, 'UTF-8', 'UTF-8');
+            $out['cut'] = strlen($text) > 200 * 1024;
+            $out['text'] = $out['cut'] ? mb_strcut($text, 0, 200 * 1024, 'UTF-8') : $text;
+        }
+        return $this->customerJson($out);
+    }
+
+    /** قيم MikroTik التجريبية لصفحة من المجلد (صفحة الدخول بتحدّي CHAP، وصفحة الخطأ برسالة) */
+    private function sampleFor(string $path): array
+    {
+        return match ($path) {
+            'login.html' => HotspotPage::sampleVars(['chap-id' => '\\371', 'chap-challenge' => '\\357\\015', 'username' => '']),
+            'error.html' => HotspotPage::sampleVars(['error' => 'invalid username or password']),
+            default => HotspotPage::sampleVars(),
+        };
+    }
+
+    /**
+     * رد JSON بمحتوى صفحة الزبون: الحروف غير اللاتينية مرمّزة (\u…) فلا يترجمها النظام في الوضع الإنجليزي،
+     * والمتصفح يقرؤها كما هي.
+     */
+    private function customerJson(array $data): Response
+    {
+        $body = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        return new Response($body === false ? '{}' : $body, 200, ['Content-Type' => 'application/json; charset=UTF-8', 'Cache-Control' => 'no-store']);
     }
 
     public function saveSelectors(Request $request): Response

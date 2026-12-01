@@ -5589,4 +5589,8 @@ return [
     'بحجم لا يتجاوز {0}' => 'no larger than {0}',
     'تعذّر رفع الملف.' => 'The file could not be uploaded.',
     'صفحة الدخول:' => 'Login page:',
+    'الملف السابق' => 'Previous file',
+    'الملف التالي' => 'Next file',
+    'تعذّر عرض الملف.' => 'The file could not be shown.',
+    'الملف غير موجود.' => 'The file does not exist.',
 ];
