@@ -683,6 +683,52 @@ final class HotspotBundle
     }
 
     /**
+     * الصفحة كما تُنشر على الجهاز: كل ملف أنماط محلي من المجلد (<link rel="stylesheet">) يصير <style> داخل الصفحة،
+     * ومسارات url() و@import فيه تُكتب من مكان الصفحة، والخطوط والصور تبقى ملفات على الجهاز. فلا تُخرّب الصفحةَ نسخةٌ
+     * قديمة محفوظة (في متصفح الزبون أو في جهاز MikroTik) من ملف أنماط بالاسم نفسه من تصميم سابق، وتطابق المعاينة.
+     * الأنماط التي فيها «$(» تبقى ملفاً (جهاز MikroTik يقرؤه متغيراً داخل الصفحة).
+     */
+    public static function inlineStyles(string $html, string $pagePath, array $files): string
+    {
+        $dir = str_contains($pagePath, '/') ? substr($pagePath, 0, strrpos($pagePath, '/')) : '';
+        $up = $dir === '' ? '' : str_repeat('../', substr_count($dir, '/') + 1);
+        return (string) preg_replace_callback('/<link\b[^>]*>/i', static function (array $m) use ($files, $dir, $up): string {
+            if (!preg_match('/\brel\s*=\s*["\']?[^"\'>]*stylesheet/i', $m[0]) || !preg_match('/\bhref\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))/i', $m[0], $h)) {
+                return $m[0];
+            }
+            $ref = html_entity_decode(($h[1] ?? '') . ($h[2] ?? '') . ($h[3] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            if ($ref === '' || preg_match('#^(?:[a-z][a-z0-9+.-]*:|//)#i', $ref) || str_contains($ref, '$(')) {
+                return $m[0];
+            }
+            $clean = rawurldecode((string) preg_replace('/[?#].*$/s', '', $ref));
+            $path = self::resolve(str_starts_with($clean, '/') ? ltrim($clean, '/') : ($dir !== '' ? $dir . '/' : '') . $clean);
+            if ($path === null || !isset($files[$path]) || self::ext($path) !== 'css' || str_contains($files[$path], '$(')) {
+                return $m[0];
+            }
+            $base = str_contains($path, '/') ? substr($path, 0, strrpos($path, '/')) : '';
+            $rebase = static function (string $u) use ($base, $up): ?string {
+                $u = trim($u);
+                if ($u === '' || preg_match('#^(?:[a-z][a-z0-9+.-]*:|//|/|\#)#i', $u)) {
+                    return null;
+                }
+                preg_match('/^([^?#]*)(.*)$/s', $u, $p);
+                $full = self::resolve(($base !== '' ? $base . '/' : '') . rawurldecode($p[1]));
+                return $full === null ? null : $up . $full . $p[2];
+            };
+            $css = (string) preg_replace_callback('/url\(\s*(["\']?)([^"\')]*)\1\s*\)/i', static function (array $u) use ($rebase): string {
+                $r = $rebase($u[2]);
+                return $r !== null ? 'url("' . str_replace('"', '%22', $r) . '")' : $u[0];
+            }, $files[$path]);
+            $css = (string) preg_replace_callback('/@import\s+(["\'])([^"\']+)\1/i', static function (array $u) use ($rebase): string {
+                $r = $rebase($u[2]);
+                return $r !== null ? '@import "' . str_replace('"', '%22', $r) . '"' : $u[0];
+            }, $css);
+            $media = preg_match('/\bmedia\s*=\s*(?:"([^"]*)"|\'([^\']*)\')/i', $m[0], $md) ? ' media="' . htmlspecialchars(($md[1] ?? '') . ($md[2] ?? ''), ENT_QUOTES) . '"' : '';
+            return '<style' . $media . '>' . str_ireplace('</style', '<\/style', $css) . '</style>';
+        }, $html);
+    }
+
+    /**
      * صفحة للمعاينة في اللوحة: الأنماط والصور والخطوط من المجلد نفسه مضمّنة (data:) فتظهر الصفحة كما هي
      * داخل إطار معزول بلا نفس الأصل. حد للتضمين حتى لا تكبر المعاينة.
      */

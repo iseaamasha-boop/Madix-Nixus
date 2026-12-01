@@ -689,7 +689,25 @@ return [
             $xhtml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">' . "\n<html><head></head><body>x</body></html>";
             $doc = HotspotBundle::previewPage($xhtml, 'x.html', ['x.html' => $xhtml], HotspotPage::sampleVars(), [], '/s/');
             T::ok(strpos($doc, '<base href="/s/"') > strpos($doc, 'xhtml1-transitional.dtd">'), 'after an XHTML doctype with its XML line');
-            // الصفحة الجاهزة: صفحة بعد الدخول بلا تحديث تلقائي في المعاينة، وروابطها إلى رابط البقاء
+            // النشر: أنماط الصفحة داخلها، ومسارات الخطوط والصور فيها من مكان الصفحة (الجذر أو مجلد فرعي)، والملفات تبقى على الجهاز
+        $ff = ['css/a.css' => "@font-face{src:url(../fonts/t.woff2)}\nbody{background:url('../img/bg.png?v=2') no-repeat}\n.x{background:url(data:image/png;base64,AA==)}\n.y{background:url(https://cdn.example/x.png)}\n.z{background:url(/abs/y.png)}\n@import \"more.css\";</style>",
+            'fonts/t.woff2' => 'F', 'img/bg.png' => 'P', 'css/v.css' => '.v{background:url($(link-login-only))}'];
+        $page = '<head><link rel="preload" href="css/a.css" as="style"><link rel="stylesheet" media="screen" href="css/a.css"><link rel="stylesheet" href="https://cdn.example/x.css"><link rel="stylesheet" href="css/missing.css"><link rel="stylesheet" href="css/v.css"></head>';
+        $root = HotspotBundle::inlineStyles($page, 'login.html', $ff);
+        T::contains('<style media="screen">@font-face{src:url("fonts/t.woff2")}', $root, 'root page: font path from the page');
+        T::contains("url(\"img/bg.png?v=2\")", $root, 'query kept');
+        T::contains('url(data:image/png;base64,AA==)', $root, 'data: kept');
+        T::contains('url(https://cdn.example/x.png)', $root, 'external kept');
+        T::contains('url(/abs/y.png)', $root, 'root-absolute kept');
+        T::contains('@import "css/more.css"', $root, '@import path from the page');
+        T::contains('<\/style>', $root, 'a </style inside the stylesheet cannot close the tag');
+        T::contains('<link rel="preload" href="css/a.css" as="style">', $root, 'preload left alone');
+        T::contains('<link rel="stylesheet" href="https://cdn.example/x.css">', $root, 'external stylesheet left alone');
+        T::contains('<link rel="stylesheet" href="css/missing.css">', $root, 'missing file left alone');
+        T::contains('<link rel="stylesheet" href="css/v.css">', $root, 'stylesheet with $( stays a file');
+        T::contains('<link rel="stylesheet" media="screen" href="css/a.css">', HotspotBundle::inlineStyles($page, 'xml/login.html', $ff), 'page in a folder: css/a.css means xml/css/a.css, not there, left alone');
+        T::contains('url("../fonts/t.woff2")', HotspotBundle::inlineStyles('<link rel="stylesheet" href="../css/a.css">', 'xml/login.html', $ff), 'page in a folder linking ../css');
+        // الصفحة الجاهزة: صفحة بعد الدخول بلا تحديث تلقائي في المعاينة، وروابطها إلى رابط البقاء
             $ready = HotspotPage::previewDocument(HotspotPage::readyFiles(HotspotPage::readySettings()), 'alogin.html', null, [], '/n/hotspot/page/stay/');
             T::notContains('http-equiv="refresh"', $ready, 'ready page after login: no automatic redirect in the preview');
             T::contains('href="/n/hotspot/page/stay/orig"', $ready, 'ready page: links to the stay link');
@@ -1000,8 +1018,9 @@ return [
             Tenant::enter(Platform::tenantBySlug($t['slug']));
             $pub = HotspotBundle::published();
             $dev = \App\Core\DB::row('SELECT * FROM routers WHERE id = ?', [$r['id']]);
+            $bundle = HotspotBundle::all();
             foreach ($pub as $p => $x) {
-                $pub[$p]['expect'] = $x['linked'] ? HotspotSdk::withConfig($x['content'], $dev) : $x['content'];
+                $pub[$p]['expect'] = $x['linked'] ? HotspotPageDeploy::pageOnDevice($x['content'], (string) $p, $dev, $bundle) : $x['content'];
             }
             Tenant::leave();
             foreach ($pub as $p => $x) {
@@ -1009,6 +1028,9 @@ return [
             }
             $loginOnDevice = base64_decode($st['files']['hotspot/login.html']['contents'] ?? '');
             T::ok(str_contains($loginOnDevice, 'window.SN_CONFIG={') && str_contains($loginOnDevice, $dev['router_key']) && !str_contains($loginOnDevice, '<script src="sn-config.js">'), 'my login.html carries this device settings inside');
+            // أنماط الصفحة داخلها على الجهاز: لا تُخرّبها نسخة قديمة محفوظة من ملف أنماط بالاسم نفسه من تصميم سابق
+            T::ok(!preg_match('/<link[^>]*stylesheet[^>]*css\/style\.css/', $loginOnDevice) && str_contains($loginOnDevice, '<style>'), 'my login.html carries its stylesheet inside');
+            T::ok(isset($st['files']['hotspot/css/style.css']), 'the stylesheet file itself still on the device');
             T::eq($f['login.html'], base64_decode($st['files']['hotspot/login.orig.html']['contents']), 'login.orig.html');
             T::ok(isset($st['files']['hotspot/' . $t['slug'] . '.js'], $st['files']['hotspot/sn-config.js']), 'library and config beside the pages');
             T::eq('function hexMD5(){}', base64_decode($st['files']['hotspot/md5.js']['contents']), 'files not in the folder stay as they were');

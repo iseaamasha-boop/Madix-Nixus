@@ -360,6 +360,8 @@ final class HotspotPage
     {
         $html = (string) preg_replace('/<meta\b[^>]*http-equiv\s*=\s*["\']?\s*refresh[^>]*>/i', '', $html);
         $html = (string) preg_replace('/<base\b[^>]*>/i', '', $html);
+        // تلميحات التحميل المسبق (الخطوط والأنماط مضمّنة في المعاينة): كانت تطلب رابط البقاء وتُرفض في الإطار المعزول
+        $html = (string) preg_replace('/<link\b[^>]*\brel\s*=\s*["\']?\s*(?:preload|prefetch|modulepreload|preconnect|dns-prefetch)\b[^>]*>/i', '', $html);
         $guard = '<base' . ($stay !== '' ? ' href="' . self::h($stay) . '"' : '') . " target=\"_self\">\n"
             . '<meta http-equiv="Content-Security-Policy" content="default-src data: blob: https: http: \'unsafe-inline\' \'unsafe-eval\'; connect-src \'none\'; form-action \'none\'; frame-src \'none\'; object-src \'none\'">' . "\n"
             . "<script>(function(){window.open=function(){return null;};window.alert=function(){};window.confirm=function(){return false;};window.prompt=function(){return null;};"

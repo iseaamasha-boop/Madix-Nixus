@@ -220,6 +220,7 @@ final class HotspotPageDeploy
             ];
         }
         $pub = HotspotBundle::published($row);
+        $all = HotspotBundle::all($row);
         $prev = $active && $active['mode'] === 'custom' ? (array) json_decode((string) ($active['files'] ?? ''), true) : [];
         $orig = ['login.html' => sha1((string) $row['original'])];
         foreach ($pub as $path => $f) {
@@ -238,7 +239,7 @@ final class HotspotPageDeploy
                     continue;
                 }
                 $dst = $base . $path;
-                $content = $f['linked'] ? HotspotSdk::withConfig($f['content'], $router) : $f['content'];
+                $content = $f['linked'] ? self::pageOnDevice($f['content'], $path, $router, $all) : $f['content'];
                 $sha = sha1($content);
                 $size = strlen($content);
                 $map[$dst] = [$sha, $size];
@@ -250,7 +251,7 @@ final class HotspotPageDeploy
                     $assets[] = [self::url($router, 'b-' . $sha), $dst];
                 }
             }
-            $login = HotspotSdk::withConfig($pub['login.html']['content'], $router);
+            $login = self::pageOnDevice($pub['login.html']['content'], 'login.html', $router, $all);
             $map[$base . 'login.orig.html'] = [$orig['login.html'], strlen((string) $row['original'])];
             $map[$base . 'login.html'] = [sha1($login), strlen($login)];
             // الأنماط والصور أولاً، ثم المكتبة، ثم الصفحات، وlogin.html آخر ملف: الصفحة الجديدة لا تظهر قبل ما تحتاجه
@@ -492,6 +493,15 @@ final class HotspotPageDeploy
     }
 
     /**
+     * صفحة مربوطة من «صفحتي» كما تُكتب على الجهاز: أنماطها داخلها (HotspotBundle::inlineStyles) وإعداد الجهاز داخلها
+     * (HotspotSdk::withConfig)، فلا تعتمد على نسخة محفوظة قديمة من ملف أنماط أو إعداد. الخطة وتقديم الملف يستعملانها معاً.
+     */
+    public static function pageOnDevice(string $content, string $path, array $router, array $files): string
+    {
+        return HotspotSdk::withConfig(HotspotBundle::inlineStyles($content, $path, $files), $router);
+    }
+
+    /**
      * محتوى ملف يطلبه الجهاز بأمر fetch (أو null):
      *   ready-{اسم}: ملفات الصفحة الجاهزة؛ b-{بصمة}: ملف من مجلد «صفحتي» كما هو (أو أصل login.html)؛
      *   l-{بصمة}: صفحة مربوطة من «صفحتي»؛ o-{نشر}-{بصمة} وorig-{نشر}.html: أصول الصفحات المحفوظة مع النشر للاسترجاع.
@@ -510,8 +520,9 @@ final class HotspotPageDeploy
             return HotspotBundle::bySha1($m[1]);
         }
         if (preg_match('/^l-([a-f0-9]{40})$/', $file, $m)) {
-            foreach (HotspotBundle::published(null, true) as $f) {
-                $content = $f['linked'] ? HotspotSdk::withConfig($f['content'], $router) : null;
+            $all = HotspotBundle::all();
+            foreach (HotspotBundle::published(null, true) as $p => $f) {
+                $content = $f['linked'] ? self::pageOnDevice($f['content'], (string) $p, $router, $all) : null;
                 if ($content !== null && sha1($content) === $m[1]) {
                     return $content;
                 }
