@@ -677,6 +677,8 @@
           var row = document.createElement('div'), l = document.createElement('span'), v = document.createElement('b');
           l.appendChild(document.createTextNode(rows[k][1]));
           v.appendChild(document.createTextNode(rows[k][2]));
+          // «3 GB» و«demo-ساعة» باتجاه نصها، لا باتجاه الصفحة
+          v.setAttribute('dir', 'auto');
           row.appendChild(l);
           row.appendChild(v);
           box.appendChild(row);

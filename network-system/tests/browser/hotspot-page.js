@@ -194,13 +194,8 @@ async function sdkSuite(browser) {
   const sdkName = TENANT + '.js';
   const named = await fetchText(BASE + '/' + TENANT + '/hotspot/sdk/' + sdkName);
   ok(named.status === 200 && named.text === legacy.text, 'the library under the network name (' + sdkName + ') is the same file as sohaibnet.js');
-  try {
-    const espree = require('espree');
-    espree.parse(named.text, { ecmaVersion: 5 });
-    ok(true, 'the library parses as ES5');
-  } catch (e) {
-    ok(!/Unexpected|Invalid|reserved/.test(String(e.message)), 'the library parses as ES5 (' + e.message + ')');
-  }
+  const es5 = es5Errors({ [sdkName]: named.text });
+  if (es5) { ok(es5.length === 0, 'the library parses as ES5 ' + es5.join(' | ')); } else { console.log('  - espree not installed: ES5 parse skipped'); }
 
   // 1) الصفحة القياسية + الربط التلقائي: CHAP صحيح إلى جهاز MikroTik، بلا doLogin (لا md5.js على الجهاز الوهمي)
   {
@@ -329,6 +324,8 @@ async function readySuite(browser) {
   const o = await ownerPage(browser);
   const p = o.page;
   await p.goto(BASE + '/' + TENANT + '/hotspot/page');
+  // الصفحة تفتح على «صفحتي» إن كانت للمالك صفحته ولا صفحة جاهزة محفوظة: تبويب الصفحة الجاهزة كما يفعل المالك
+  await p.click('[data-hp-modes] [data-tab="ready"]');
   const frame = () => p.frameLocator('[data-hp-frame]');
   await frame().locator('#sn-code').waitFor({ timeout: 10000 });
   ok(await frame().locator('#sn-pass').isVisible(), 'preview: password field shown');
@@ -359,6 +356,8 @@ async function readySuite(browser) {
   const get = async (f) => (await fetchText(BASE + '/' + TENANT + '/hotspot/page/files/' + key + '/' + f)).text;
   const files = { login: { body: await get('ready-login.html') }, 'status.html': { body: await get('ready-status.html'), vars: { username: sql("SELECT username FROM cards WHERE status = 'active' ORDER BY id LIMIT 1") } },
     'sn-config.js': { body: (await fetchText(BASE + '/' + TENANT + '/hotspot/sdk/config/' + key + '.js')).text }, [sdkName]: { body: (await fetchText(BASE + '/' + TENANT + '/hotspot/sdk/' + sdkName)).text } };
+  const es5 = es5Errors({ 'ready-login.html': files.login.body, 'ready-status.html': files['status.html'].body, 'ready-alogin.html': await get('ready-alogin.html'), 'ready-logout.html': await get('ready-logout.html'), 'ready-error.html': await get('ready-error.html'), 'sn-config.js': files['sn-config.js'].body, [sdkName]: files[sdkName].body });
+  if (es5) { ok(es5.length === 0, 'ready pages, sn-config.js and the library parse as ES5 ' + es5.join(' | ')); } else { console.log('  - espree not installed: ES5 parse skipped'); }
   const ctx = await newContext(browser);
   const answers = [];
   await ctx.route('**/api/hotspot/login', async (route) => { const resp = await route.fetch(); const body = await resp.text(); try { answers.push(JSON.parse(body)); } catch (e) { answers.push(null); } await route.fulfill({ response: resp, body }); });
@@ -422,9 +421,13 @@ async function customSuite(browser) {
   await p.keyboard.press('Escape');
   await p.waitForFunction(() => !document.querySelector('[data-hp-preview-dialog]').open, null, { timeout: 3000 }).catch(() => {});
   await p.click('[data-hp-modes] [data-tab="custom"]');
+  // قبل التحديد: الصفحة كاملة بسكربتاتها لكن بلا أصل اللوحة
+  await p.waitForFunction(() => /voucher/.test((document.querySelector('[data-hp-picker]') || {}).getAttribute('srcdoc') || ''), null, { timeout: 8000 }).catch(() => {});
   const sandbox = await p.$eval('[data-hp-picker]', (f) => f.getAttribute('sandbox'));
-  ok(!/allow-scripts|allow-same-origin/.test(sandbox || ''), 'picker frame without allow-scripts and allow-same-origin (' + sandbox + ')');
+  ok(sandbox === 'allow-scripts', 'stage: the page complete, scripts without the panel\'s origin (' + sandbox + ')');
   await p.click('[data-hp-pick-open]');
+  await p.waitForFunction(() => /data-mdx/.test((document.querySelector('[data-hp-picker]') || {}).getAttribute('srcdoc') || ''), null, { timeout: 8000 }).catch(() => {});
+  ok(!/allow-scripts|allow-same-origin/.test(await p.$eval('[data-hp-picker]', (f) => f.getAttribute('sandbox')) || ''), 'picking: frame without allow-scripts and allow-same-origin');
   const fr = p.frameLocator('[data-hp-picker]');
   await fr.locator('#voucher').waitFor({ timeout: 10000 });
   // الإطار كله ظاهر تحت الشريط العلوي الثابت قبل النقر داخله
@@ -448,6 +451,25 @@ async function customSuite(browser) {
 }
 
 /** محتوى ملف zip: [اسم => Buffer] (الدليل المركزي، والضغط deflate أو بلا ضغط) */
+/**
+ * سكربتات الصفحات المضمّنة وملفات .js بمحلل حقيقي بقواعد ES5 (متصفحات أندرويد القديمة):
+ * قائمة الأخطاء، أو null إن لم يكن espree مثبتاً
+ */
+function es5Errors(named) {
+  let espree;
+  try { espree = require('espree'); } catch (e) { return null; }
+  const bad = [];
+  Object.keys(named).forEach((name) => {
+    const text = String(named[name] || '');
+    const parts = /\.js$/.test(name) ? [text] : (text.match(/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/gi) || []).map((s) => s.replace(/^<script[^>]*>|<\/script>$/gi, ''));
+    parts.forEach((js, i) => {
+      // متغيرات MikroTik $(…) يكتبها الجهاز قبل الإرسال
+      try { espree.parse(js.replace(/\$\((?:[^()]|\([^()]*\))*\)/g, 'x'), { ecmaVersion: 5 }); } catch (e) { bad.push(name + (parts.length > 1 ? '#' + i : '') + ': ' + e.message); }
+    });
+  });
+  return bad;
+}
+
 function unzipBuffer(buf) {
   const zlib = require('zlib');
   const out = {};
@@ -528,13 +550,30 @@ async function folderSuite(browser) {
   ok(['login.html', 'status.html', 'error.html'].every((x) => chips.includes(x)), 'linked pages marked: ' + chips.join(', '));
   const width = await p.evaluate(() => ({ w: document.documentElement.scrollWidth, vw: innerWidth }));
   ok(width.w <= width.vw + 1, '390px: the page fits the phone (' + width.w + ')');
-  // نافذة المعاينة تُفتح وحدها بعد الرفع على صفحة الدخول، والسهمان ينقلان بين ملفات المجلد
-  const pv = await p.waitForSelector('[data-hp-preview-dialog][open] [data-hp-pv-body] iframe', { timeout: 8000 }).then(() => true).catch(() => false);
-  ok(pv, 'the preview opens by itself after the upload');
+  // بعد الرفع تظهر كل صفحات المجلد معاً، كل صفحة كاملة كما يراها الزبون (المربوطة بسكربتاتها والمكتبة بواجهة وهمية)
+  const all = await p.waitForSelector('[data-hp-preview-dialog][open].is-all .hp-pv-card iframe', { timeout: 10000 }).then(() => true).catch(() => false);
+  ok(all, 'all pages open by themselves after the upload');
   ok(!/[?&]preview=1/.test(p.url()), 'and the link no longer asks for it (a refresh does not open it again)');
-  const head = await p.$eval('[data-hp-preview-dialog]', (d) => ({ name: d.querySelector('[data-hp-pv-name]').textContent, count: d.querySelector('[data-hp-pv-count]').textContent, sandbox: d.querySelector('iframe').getAttribute('sandbox'), src: d.querySelector('iframe').getAttribute('srcdoc') || '' }));
-  ok(head.name === 'login.html' && /^1 \/ \d+$/.test(head.count), 'login.html first: ' + head.name + ' ' + head.count);
-  ok(head.sandbox === '' && !/<script/i.test(head.src) && /data:image\/png;base64/.test(head.src), 'page in a fully sandboxed phone frame, with its logo, without scripts');
+  const cards = await p.$$eval('.hp-pv-card .hp-pv-cap', (cs) => cs.map((c) => (c.querySelector('.mono') || {}).textContent || ''));
+  ok(cards.join(',') === 'login.html,status.html,error.html', 'one phone per page, login first: ' + cards.join(', '));
+  const frames = await p.$$eval('.hp-pv-card iframe', (fs) => fs.map((f) => ({ sandbox: f.getAttribute('sandbox'), csp: /connect-src 'none'/.test(f.getAttribute('srcdoc') || ''), sdk: /SNHotspot/.test(f.getAttribute('srcdoc') || '') })));
+  ok(frames.length === 3 && frames.every((f) => f.sandbox === 'allow-scripts' && f.csp), 'scripts run without the panel\'s origin, network blocked by the page policy');
+  // داخل الإطارات: بطاقة الوقت والرصيد في صفحة الحالة، ورسالة الخطأ بالعربية
+  await p.waitForTimeout(1500);
+  const inside = [];
+  for (const f of p.frames()) {
+    if (f === p.mainFrame()) { continue; }
+    inside.push(await f.evaluate(() => ({ card: (document.querySelector('.sn-status') || {}).textContent || '', msg: (document.querySelector('#msg') || {}).textContent || '', w: innerWidth })).catch(() => ({ card: '', msg: '', w: 0 })));
+  }
+  ok(inside.some((x) => /الوقت المتبقي/.test(x.card) && /الرصيد المتبقي/.test(x.card)), 'status page: remaining time and data card from the (mock) system');
+  ok(inside.some((x) => x.msg === 'رقم الكرت أو كلمة المرور غير صحيحة.'), 'error page: the MikroTik message in Arabic');
+  ok(inside.filter((x) => x.w === 360).length >= 3, 'each page laid out at a real phone width (360)');
+  // صفحة واحدة من البطاقة، والسهمان بين كل ملفات المجلد
+  await p.click('.hp-pv-card button.hp-pv-cap[data-hp-preview="status.html"]');
+  await p.waitForSelector('[data-hp-preview-dialog][open]:not(.is-all) [data-hp-pv-body] iframe', { timeout: 8000 }).catch(() => {});
+  ok(await p.$eval('[data-hp-pv-name]', (e) => e.textContent) === 'status.html', 'a page opened from its phone');
+  await p.click('[data-hp-pv-prev]');
+  await p.waitForFunction(() => document.querySelector('[data-hp-pv-name]').textContent === 'login.html', null, { timeout: 5000 }).catch(() => {});
   const seen = {};
   for (let i = 0; i < 12; i++) {
     const cur = await p.$eval('[data-hp-pv-name]', (e) => e.textContent);
@@ -543,35 +582,43 @@ async function folderSuite(browser) {
       const img = b.querySelector('img');
       if (img) { return img.complete && img.naturalWidth > 0 ? 'image' : 'broken image'; }
       if (b.querySelector('pre')) { return 'text:' + b.querySelector('pre').textContent.slice(0, 10); }
-      return b.querySelector('iframe') ? 'page' : 'empty';
+      const f = b.querySelector('iframe');
+      return f ? 'page:' + f.getAttribute('sandbox') : 'empty';
     });
     if (await p.$eval('[data-hp-pv-next]', (n) => n.disabled)) { break; }
     await p.click('[data-hp-pv-next]');
     await p.waitForFunction((c) => document.querySelector('[data-hp-pv-name]').textContent !== c, cur, { timeout: 5000 }).catch(() => {});
   }
-  ok(seen['status.html'] === 'page' && seen['error.html'] === 'page', 'pages shown: ' + JSON.stringify(seen));
+  ok(seen['login.html'] === 'page:allow-scripts' && seen['status.html'] === 'page:allow-scripts' && seen['error.html'] === 'page:allow-scripts', 'pages shown complete: ' + JSON.stringify(seen));
   ok(seen['img/logo.png'] === 'image', 'image shown');
   ok(/^text:body/.test(seen['css/style.css'] || ''), 'stylesheet shown as text');
   await p.keyboard.press('ArrowRight');
   await p.waitForTimeout(500);
   ok(await p.$eval('[data-hp-pv-name]', (e) => e.textContent) !== Object.keys(seen).pop(), 'the arrow key goes back (right to left)');
+  await p.click('[data-hp-pv-all]');
+  ok(await p.waitForSelector('[data-hp-preview-dialog][open].is-all', { timeout: 5000 }).then(() => true).catch(() => false), 'back to all pages');
   await p.click('[data-hp-preview-dialog] [data-modal-close]');
   ok(!(await p.$eval('[data-hp-preview-dialog]', (d) => d.open)), 'closed');
-  // من قائمة الملفات: معاينة ملف بعينه
+  // من قائمة الملفات: معاينة ملف بعينه، ومعاينة الصفحات من رأس المجلد
   await p.click('[data-hp-folder-list] [data-hp-file="img/logo.png"] [data-hp-preview]');
   await p.waitForSelector('[data-hp-preview-dialog][open] [data-hp-pv-body] img', { timeout: 8000 }).catch(() => {});
   ok(await p.$eval('[data-hp-pv-name]', (e) => e.textContent) === 'img/logo.png', 'preview from the file row');
   await p.keyboard.press('Escape');
   await p.waitForTimeout(300);
-  // معاينة صفحة الحالة من المجلد: الأنماط مضمّنة، والإطار بلا سكربتات
+  await p.click('[data-hp-preview-all]');
+  ok(await p.waitForSelector('[data-hp-preview-dialog][open].is-all .hp-pv-card', { timeout: 5000 }).then(() => true).catch(() => false), 'all pages from the folder head');
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(300);
+  // الإطار في الصفحة نفسها: الصفحة المختارة كاملة
   await p.click('[data-hp-custom-pages] [data-page="status"]');
-  await p.waitForFunction(() => /d0012345/.test((document.querySelector('[data-hp-picker]') || {}).getAttribute('srcdoc') || ''), null, { timeout: 8000 }).catch(() => {});
+  await p.waitForFunction(() => /statusBox/.test((document.querySelector('[data-hp-picker]') || {}).getAttribute('srcdoc') || ''), null, { timeout: 8000 }).catch(() => {});
   const prev = await p.$eval('[data-hp-picker]', (f) => ({ src: f.getAttribute('srcdoc') || '', sandbox: f.getAttribute('sandbox') }));
-  ok(/d0012345/.test(prev.src) && /<style>body\{margin:0/.test(prev.src) && !/<script/i.test(prev.src), 'status page preview with its styles, no scripts');
-  ok(prev.sandbox === '', 'preview frame fully sandboxed');
+  ok(/d0012345/.test(prev.src) && /<style>body\{margin:0/.test(prev.src) && /statusBox/.test(prev.src), 'status page on the stage, complete with its styles');
+  ok(prev.sandbox === 'allow-scripts', 'stage frame: scripts without the panel\'s origin');
   await p.click('[data-hp-custom-pages] [data-page="login"]');
-  await p.waitForFunction(() => /data:image\/png;base64/.test((document.querySelector('[data-hp-picker]') || {}).getAttribute('srcdoc') || ''), null, { timeout: 8000 }).catch(() => {});
+  await p.waitForFunction(() => /data:image\/png;base64/.test((document.querySelector('[data-hp-picker]') || {}).getAttribute('srcdoc') || '') && /SNHotspot\.auto/.test((document.querySelector('[data-hp-picker]') || {}).getAttribute('srcdoc') || ''), null, { timeout: 8000 }).catch(() => {});
   ok(/data:image\/png;base64/.test(await p.$eval('[data-hp-picker]', (f) => f.getAttribute('srcdoc') || '')), 'login preview shows the logo from the folder');
+  // الدفعات بعد ذلك
   // رفع على دفعات (اختيار أكبر من حد الخادم): المتصفح يرسل دفعتين ويعرض النتيجة
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mnx-batch-'));
   fs.writeFileSync(path.join(tmp, 'logout.html'), '<html><body><div class="card"><p>$(uptime)</p></div></body></html>');
@@ -591,6 +638,12 @@ async function folderSuite(browser) {
   // الصفحات المربوطة كما ينشرها النظام، على جهاز MikroTik الوهمي بعرض 360 وهوية أندرويد قديم
   const zip = unzipBuffer(Buffer.from(await p.evaluate(async (u) => { const r = await fetch(u); return Array.from(new Uint8Array(await r.arrayBuffer())); }, BASE + '/' + TENANT + '/hotspot/page/custom/zip/linked')));
   ok(zip['status.html'] && /madix:begin/.test(zip['status.html'].toString()) && zip[sdkName], 'linked folder download: status.html linked, library inside');
+  // كل ما يضيفه النظام في الصفحات المربوطة، والمكتبة: ES5 بمحلل حقيقي
+  const linkedNames = Object.keys(zip).filter((n) => /\.html$/.test(n) && /madix:begin/.test(zip[n].toString()));
+  const blocks = { [sdkName]: zip[sdkName].toString() };
+  linkedNames.forEach((n) => { blocks[n] = (zip[n].toString().match(/<!-- madix:begin -->[\s\S]*?<!-- madix:end -->/) || [''])[0]; });
+  const es5 = es5Errors(blocks);
+  if (es5) { ok(es5.length === 0 && linkedNames.length >= 4, 'what the system adds to ' + linkedNames.join(', ') + ' and the library parse as ES5 ' + es5.join(' | ')); } else { console.log('  - espree not installed: ES5 parse skipped'); }
   const key = sql('SELECT router_key FROM routers WHERE is_active = 1 ORDER BY id LIMIT 1');
   const cfg = (await fetchText(BASE + '/' + TENANT + '/hotspot/sdk/config/' + key + '.js')).text;
   // كرت متصل بجهازه (MAC) كما يكتبه جهاز MikroTik في الصفحة

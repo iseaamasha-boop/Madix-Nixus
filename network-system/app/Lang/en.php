@@ -5593,4 +5593,7 @@ return [
     'الملف التالي' => 'Next file',
     'تعذّر عرض الملف.' => 'The file could not be shown.',
     'الملف غير موجود.' => 'The file does not exist.',
+    'كل الصفحات' => 'All pages',
+    'معاينة الصفحات' => 'Preview the pages',
+    'الصفحات: {0}' => 'Pages: {0}',
 ];

@@ -629,16 +629,16 @@ final class HotspotBundle
     /**
      * الملفات كما تُنشر على جهاز MikroTik: [مسار => ['content' => ..., 'linked' => bool, 'orig' => sha1 الأصل]].
      * login.html بكتلة الربط التلقائي، status/alogin/logout بكتلة الحالة، error بترجمة الرسالة، والباقي كما هو.
-     * $pagesOnly: صفحات MikroTik المربوطة فقط (لطلبات الجهاز، بلا تحميل الصور والملفات الكبيرة).
+     * $pagesOnly: صفحات MikroTik المربوطة فقط (لطلبات الجهاز، بلا تحميل الصور والملفات الكبيرة)؛ $files: المجلد إن كان محمّلاً.
      */
-    public static function published(?array $row = null, bool $pagesOnly = false): array
+    public static function published(?array $row = null, bool $pagesOnly = false, ?array $files = null): array
     {
         $row ??= HotspotPage::row('custom');
         $settings = $row ? (array) json_decode((string) ($row['settings'] ?? ''), true) : [];
         $ads = (bool) ($settings['show_ads'] ?? true);
         $out = [];
         $only = $pagesOnly ? array_keys(array_intersect(self::PAGES, self::LINKED)) : null;
-        foreach (self::all($row, $only) as $path => $content) {
+        foreach ($files ?? self::all($row, $only) as $path => $content) {
             $role = self::role($path);
             $linked = $content;
             if ($path === 'login.html') {
@@ -739,6 +739,49 @@ final class HotspotBundle
         }, $html);
         // url() في style وفي <style>
         return $css($html, $dir);
+    }
+
+    /**
+     * الصفحة كاملة كما يراها الزبون على هاتفه، للمعاينة في اللوحة: النسخة المربوطة بقيم MikroTik تجريبية، وأنماطها وصورها
+     * وخطوطها وسكربتاتها من المجلد مضمّنة، والمكتبة نفسها مع واجهة وهمية (HotspotPage::previewShim) مكان ملف الإعداد والمكتبة،
+     * فتظهر بطاقة الوقت والرصيد والإعلانات ورسالة الخطأ بالعربية كما على الجهاز.
+     * بلا تحويل تلقائي (meta refresh) ولا base من الصفحة، وسياسة أمان تمنع اتصالها بالشبكة وإرسال النماذج والإطارات،
+     * والروابط لا تنقل الإطار. تُعرض في إطار sandbox="allow-scripts" بلا نفس الأصل.
+     */
+    public static function previewPage(string $html, string $path, array $files, array $vars, array $data): string
+    {
+        $html = HotspotPage::servlet($html, $vars);
+        $html = (string) preg_replace('/<meta\b[^>]*http-equiv\s*=\s*["\']?\s*refresh[^>]*>/i', '', $html);
+        $html = (string) preg_replace('/<base\b[^>]*>/i', '', $html);
+        $names = array_map(static fn (string $n): string => preg_quote($n, '#'), array_unique(['sn-config.js', HotspotSdk::SDK_FILE, HotspotSdk::sdkName()]));
+        $shim = HotspotPage::previewShim($data);
+        $done = false;
+        $html = (string) preg_replace_callback(
+            '#<script\b[^>]*\bsrc\s*=\s*["\']?(?:\./|/)?(?:' . implode('|', $names) . ')(?:\?[^"\'\s>]*)?["\']?[^>]*>\s*</script>\s*#i',
+            static function () use (&$done, $shim): string {
+                if ($done) {
+                    return '';
+                }
+                $done = true;
+                return $shim;
+            },
+            $html
+        );
+        $html = self::inline($html, $path, $files);
+        $guard = '<meta http-equiv="Content-Security-Policy" content="default-src data: blob: https: http: \'unsafe-inline\' \'unsafe-eval\'; connect-src \'none\'; form-action \'none\'; frame-src \'none\'; object-src \'none\'; base-uri \'none\'">'
+            . "\n<base target=\"_self\">\n<script>document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(a){e.preventDefault();}},true);</script>";
+        if (preg_match('/<head\b[^>]*>/i', $html, $m, PREG_OFFSET_CAPTURE)) {
+            $at = $m[0][1] + strlen($m[0][0]);
+            return substr($html, 0, $at) . "\n" . $guard . "\n" . substr($html, $at);
+        }
+        return $guard . "\n" . $html;
+    }
+
+    /** صفحات المعاينة معاً: صفحات الجذر (الدخول والحالة وبعد الدخول والخروج والخطأ وغيرها)، بلا صفحات التحويل وبلا مجلد xml */
+    public static function galleryPage(string $path): bool
+    {
+        return !str_contains($path, '/') && in_array(self::ext($path), ['html', 'htm'], true)
+            && !in_array(self::PAGES[$path] ?? '', ['redirect', 'rlogin', 'radvert', 'flogout'], true);
     }
 
     /** ملف zip من ملفات: [مسار => محتوى] */

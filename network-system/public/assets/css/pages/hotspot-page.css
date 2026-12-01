@@ -131,8 +131,10 @@
 .hp-pv-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .hp-pv-meta { flex: none; font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hp-pv-body { display: flex; align-items: center; justify-content: center; min-height: 300px; background: var(--surface-2); }
-.hp-pv .hp-pv-phone { width: 300px; max-width: 100%; }
-.hp-pv .hp-pv-phone .hp-screen { aspect-ratio: auto; height: min(580px, calc(100vh - 250px)); height: min(580px, calc(100dvh - 250px)); min-height: 300px; }
+.hp-pv .hp-pv-phone { width: min(300px, 100%); width: min(300px, 100%, calc((100dvh - 240px) * .4865 + 24px)); min-width: 180px; }
+.hp-pv .hp-pv-phone .hp-screen { aspect-ratio: 9 / 18.5; height: auto; }
+/* الصفحة بعرض هاتف حقيقي (360×740) مصغّرة على قدر الشاشة (المقياس من hotspot-page.js) */
+.hp-pv-phone .hp-screen iframe { position: absolute; top: 0; left: 0; width: 360px; height: 740px; transform-origin: 0 0; }
 .hp-pv-img { max-width: 100%; padding: 12px; border-radius: 12px; background-color: #fff; background-image: linear-gradient(45deg, #e8ecf2 25%, transparent 25%), linear-gradient(-45deg, #e8ecf2 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e8ecf2 75%), linear-gradient(-45deg, transparent 75%, #e8ecf2 75%); background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; box-shadow: inset 0 0 0 1px var(--border); }
 .hp-pv-img img { display: block; max-width: 100%; max-height: 60vh; max-height: 60dvh; height: auto; margin: 0 auto; }
 .hp-pv-code { box-sizing: border-box; width: 100%; max-height: 62vh; max-height: 62dvh; margin: 0; padding: 14px 16px; overflow: auto; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); font: 12.5px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; tab-size: 2; }
@@ -147,4 +149,27 @@
 @media (max-width: 640px) {
   .hp-pv-body { padding: 12px; }
   .hp-pv-foot { gap: 6px; padding-inline: 12px; }
+}
+
+/* كل الصفحات معاً: إطار جوال لكل صفحة كاملة */
+.hp-stage-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; max-width: 100%; }
+dialog.modal.hp-pv.is-all { width: min(1180px, calc(100vw - 32px)); }
+.hp-pv.is-all .hp-pv-body { display: block; padding: 18px; }
+.hp-pv.is-all .hp-pv-foot { display: none; }
+.hp-pv-all { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 22px 18px; align-items: start; }
+.hp-pv-card { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
+.hp-pv-slot { display: grid; place-items: center; width: 100%; max-width: 250px; min-height: 120px; }
+.hp-pv-card .hp-pv-phone { width: 100%; max-width: 250px; padding: 9px; border-radius: 34px; }
+.hp-pv-card .hp-pv-phone::before { top: 14px; width: 62px; height: 15px; margin-left: -31px; }
+.hp-pv-card .hp-pv-phone .hp-screen { border-radius: 26px; }
+.hp-pv-cap { display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; padding: 2px 6px; background: none; font: inherit; color: var(--text); text-align: center; }
+button.hp-pv-cap { cursor: pointer; border-radius: 8px; }
+button.hp-pv-cap:hover b { color: var(--primary); }
+.hp-pv-cap b { font-size: 13.5px; font-weight: 700; }
+.hp-pv-cap .mono { font-size: 11.5px; color: var(--muted); }
+@media (max-width: 640px) {
+  .hp-pv-all-text { display: none; }
+  .hp-pv.is-all .hp-pv-body { padding: 12px; }
+  .hp-pv-all { grid-template-columns: minmax(0, 1fr); }
+  .hp-pv-card .hp-pv-phone, .hp-pv-slot { max-width: 280px; }
 }

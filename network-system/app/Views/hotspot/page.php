@@ -116,12 +116,15 @@ $accept = '.zip,' . implode(',', array_map(static fn (string $x): string => '.' 
     </form>
 
     <div class="hp-stage">
-      <div class="segmented seg-sm hp-pages" data-hp-pages>
-        <button type="button" class="is-active" data-page="login">الدخول</button>
-        <button type="button" data-page="alogin">بعد الدخول</button>
-        <button type="button" data-page="status">الحالة</button>
-        <button type="button" data-page="logout">الخروج</button>
-        <button type="button" data-page="error">الخطأ</button>
+      <div class="hp-stage-bar">
+        <div class="segmented seg-sm hp-pages" data-hp-pages>
+          <button type="button" class="is-active" data-page="login">الدخول</button>
+          <button type="button" data-page="alogin">بعد الدخول</button>
+          <button type="button" data-page="status">الحالة</button>
+          <button type="button" data-page="logout">الخروج</button>
+          <button type="button" data-page="error">الخطأ</button>
+        </div>
+        <button type="button" class="btn btn-sm" data-hp-ready-all><?= icon('layout-grid') ?>كل الصفحات</button>
       </div>
       <div class="hp-phone"><div class="hp-screen"><iframe title="المعاينة" sandbox="allow-scripts" data-hp-frame srcdoc="<?= e($previewHtml) ?>"></iframe></div></div>
     </div>
@@ -179,7 +182,11 @@ $accept = '.zip,' . implode(',', array_map(static fn (string $x): string => '.' 
         <div class="panel-head">
           <h3><?= icon('folder') ?>المجلد <span class="sub">الملفات: <?= num(count($folderFiles)) ?> · <?= e($kb($folderBytes)) ?></span></h3>
           <div class="panel-tools">
-            <button type="button" class="btn btn-sm" data-hp-preview="<?= e($hasCustom ? 'login.html' : (string) $folderFiles[0]['path']) ?>"><?= icon('eye') ?>معاينة</button>
+            <?php if (array_filter(array_column($folderFiles, 'path'), [HotspotBundle::class, 'galleryPage'])): ?>
+            <button type="button" class="btn btn-sm" data-hp-preview-all><?= icon('layout-grid') ?>معاينة الصفحات</button>
+            <?php else: ?>
+            <button type="button" class="btn btn-sm" data-hp-preview="<?= e((string) $folderFiles[0]['path']) ?>"><?= icon('eye') ?>معاينة</button>
+            <?php endif; ?>
             <form method="post" action="<?= e(url('/hotspot/page/custom/delete')) ?>" data-confirm="حذف صفحتي وكل ملفاتها من النظام؟ الأجهزة المنشورة عليها تبقى كما هي.">
               <?= csrf_field() ?><button class="btn btn-sm btn-ghost text-danger"><?= icon('trash-2') ?>حذف الكل</button>
             </form>
@@ -188,7 +195,7 @@ $accept = '.zip,' . implode(',', array_map(static fn (string $x): string => '.' 
         <ul class="hp-files">
           <?php foreach ($folderFiles as $f): $role = (string) $f['role']; $isPage = isset(HotspotBundle::PAGES[(string) $f['path']]); $linked = $linkedPages[(string) $f['path']] ?? null; ?>
           <?php $dl = (int) $f['id'] > 0 ? url('/hotspot/page/custom/file/' . (int) $f['id']) : url('/hotspot/page/custom/download/orig'); ?>
-          <li class="hp-file<?= $isPage ? ' is-page' : '' ?>" data-hp-file="<?= e((string) $f['path']) ?>" data-download="<?= e($dl) ?>" data-role="<?= e($roleLabel[$role] ?? '') ?>">
+          <li class="hp-file<?= $isPage ? ' is-page' : '' ?>" data-hp-file="<?= e((string) $f['path']) ?>" data-download="<?= e($dl) ?>" data-role="<?= e($roleLabel[$role] ?? '') ?>"<?= HotspotBundle::galleryPage((string) $f['path']) ? ' data-gallery' : '' ?>>
             <span class="hp-file-icon" aria-hidden="true"><?= icon($isPage || $role === 'page' ? 'file-code-2' : ($roleIcon[$role] ?? 'file-text')) ?></span>
             <span class="hp-file-main">
               <button type="button" class="hp-file-path mono" dir="ltr" data-hp-preview="<?= e((string) $f['path']) ?>"><?= e((string) $f['path']) ?></button>
@@ -282,7 +289,7 @@ $accept = '.zip,' . implode(',', array_map(static fn (string $x): string => '.' 
         <button type="button" class="btn btn-sm btn-ghost" data-hp-pick-done><?= icon('check') ?>تم</button>
       </div>
       <div class="hp-phone"><div class="hp-screen">
-        <iframe title="صفحتي" sandbox="allow-forms" data-hp-picker
+        <iframe title="صفحتي" sandbox="allow-scripts" data-hp-picker data-preview="<?= e(url('/hotspot/page/custom/preview')) ?>"
           data-source="<?= e(url('/hotspot/page/custom/source')) ?>" data-start="<?= e(url('/hotspot/page/pick/start')) ?>" data-state="<?= e(url('/hotspot/page/pick/state')) ?>"></iframe>
       </div></div>
       <?php else: ?>
@@ -292,10 +299,10 @@ $accept = '.zip,' . implode(',', array_map(static fn (string $x): string => '.' 
   </div>
 </div>
 
-<?php if ($folderFiles): ?>
 <dialog class="modal modal-lg hp-pv" id="m-hp-preview" data-hp-preview-dialog data-url="<?= e(url('/hotspot/page/custom/preview')) ?>" aria-labelledby="hp-pv-title">
   <div class="modal-head">
-    <h3 id="hp-pv-title"><?= icon('eye') ?><span class="hp-pv-name mono" dir="ltr" data-hp-pv-name></span><span class="hp-pv-meta" data-hp-pv-meta></span></h3>
+    <h3 id="hp-pv-title"><?= icon('eye') ?><span class="hp-pv-name" data-hp-pv-name></span><span class="hp-pv-meta" data-hp-pv-meta></span></h3>
+    <button type="button" class="btn btn-sm btn-ghost" data-hp-pv-all aria-label="كل الصفحات" hidden><?= icon('layout-grid') ?><span class="hp-pv-all-text">كل الصفحات</span></button>
     <button type="button" class="btn btn-ghost btn-icon btn-sm" data-modal-close aria-label="إغلاق"><?= icon('x') ?></button>
   </div>
   <div class="modal-body hp-pv-body" data-hp-pv-body></div>
@@ -305,7 +312,6 @@ $accept = '.zip,' . implode(',', array_map(static fn (string $x): string => '.' 
     <button type="button" class="btn btn-sm" data-hp-pv-next aria-label="الملف التالي">التالي<?= icon('chevron-left') ?></button>
   </div>
 </dialog>
-<?php endif; ?>
 
 <form class="panel mt-3" method="post" action="<?= e(url('/hotspot/page/deploy')) ?>" data-bulk-scope>
   <?= csrf_field() ?>

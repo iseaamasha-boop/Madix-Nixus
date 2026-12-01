@@ -325,11 +325,26 @@ final class HotspotPage
     {
         $vars = self::sampleVars($page === 'error.html' ? ['error' => 'invalid username or password'] : []);
         $html = self::servlet((string) ($files[$page] ?? $files['login.html']), $vars);
+        $html = str_replace("<script src=\"sn-config.js\"></script>\n<script src=\"" . self::h(HotspotSdk::sdkName()) . "\"></script>\n", self::previewShim($data), $html);
+        if ($logo) {
+            $uri = 'data:image/' . (str_ends_with($logo[0], '.png') ? 'png' : 'jpeg') . ';base64,' . base64_encode($logo[1]);
+            $html = str_replace('src="' . self::h($logo[0]) . '"', 'src="' . $uri . '"', $html);
+        }
+        // روابط الصفحة لا تنقل الإطار إلى مكان آخر
+        return str_replace('<head>', "<head>\n<base target=\"_self\">", $html);
+    }
+
+    /**
+     * المكتبة كما في الصفحة مع واجهة وهمية بدل النظام: ترد ببيانات الشبكة (الباقات والإعلانات والوقت والرصيد)
+     * ورسالة «الكرت غير موجود» للدخول، فلا يتصل إطار المعاينة المعزول بالنظام ولا يُحسب ظهور للإعلانات.
+     */
+    public static function previewShim(array $data): string
+    {
         $mock = [
             'info' => $data['info'] ?? ['ok' => false], 'ads' => $data['ads'] ?? ['ok' => true, 'ads' => []],
             'status' => $data['status'] ?? ['ok' => false], 'msg' => CardRules::message('not_found'),
         ];
-        $shim = "<script>\n(function(){var D=" . self::js($mock) . ";\n"
+        return "<script>\n(function(){var D=" . self::js($mock) . ";\n"
             . "function X(){this.readyState=0;this.status=0;this.responseText='';}\n"
             . "X.prototype.open=function(m,u){this.u=String(u);};X.prototype.setRequestHeader=function(){};X.prototype.abort=function(){};\n"
             . "X.prototype.send=function(){var s=this,u=s.u,r={ok:false};\n"
@@ -338,13 +353,6 @@ final class HotspotPage
             . "setTimeout(function(){s.readyState=4;s.status=200;s.responseText=JSON.stringify(r);if(s.onreadystatechange){s.onreadystatechange();}},u.indexOf('/login')>-1?650:120);};\n"
             . "window.XMLHttpRequest=X;window.SN_CONFIG={panel:'https://preview.invalid',key:'00000000000000000000000000000000',timeout:8,fallback:false,codeCase:'none',router:''};})();\n"
             . "</script>\n<script>\n" . str_replace('</', '<\\/', HotspotSdk::served()) . "</script>\n";
-        $html = str_replace("<script src=\"sn-config.js\"></script>\n<script src=\"" . self::h(HotspotSdk::sdkName()) . "\"></script>\n", $shim, $html);
-        if ($logo) {
-            $uri = 'data:image/' . (str_ends_with($logo[0], '.png') ? 'png' : 'jpeg') . ';base64,' . base64_encode($logo[1]);
-            $html = str_replace('src="' . self::h($logo[0]) . '"', 'src="' . $uri . '"', $html);
-        }
-        // روابط الصفحة لا تنقل الإطار إلى مكان آخر
-        return str_replace('<head>', "<head>\n<base target=\"_self\">", $html);
     }
 
     /** رابط صورة مرفوعة من نطاق النظام (المسموح في Walled Garden) */

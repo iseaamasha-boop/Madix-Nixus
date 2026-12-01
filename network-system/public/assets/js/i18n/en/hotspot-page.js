@@ -27,16 +27,19 @@
   }
 
   // ------------------------------------------------------------------
-  // Preview Files “My page”: Page in Border Mobile معزول (بلا سكربتات) بأنماطها وصورها, and Image and Font والصوت والفيديو
-  // كما هي, والأنماط والسكربتات and Texts نصاً; والسهمان ينقلان بين Folder files بترتيبها
+  // Preview: Every Page كاملة كما يراها Customer on هاتفه (Linked بسكربتاتها, والمكتبة بواجهة وهمية ببيانات Network:
+  // بطاقة Time and Balance and Ads and message Error بالعربية) in Border Mobile معزول (allow-scripts بلا نفس Default),
+  // and All pages معاً, and Image and Font والصوت والفيديو كما هي, والأنماط والسكربتات and Texts نصاً; والسهمان ينقلان بين الملفات
   // ------------------------------------------------------------------
-  (function () {
+  var preview = (function () {
     var dlg = $('[data-hp-preview-dialog]');
-    if (!dlg) { return; }
+    if (!dlg) { return null; }
     var body = $('[data-hp-pv-body]', dlg), nameEl = $('[data-hp-pv-name]', dlg), metaEl = $('[data-hp-pv-meta]', dlg), countEl = $('[data-hp-pv-count]', dlg);
-    var prevBtn = $('[data-hp-pv-prev]', dlg), nextBtn = $('[data-hp-pv-next]', dlg), dl = $('[data-hp-pv-download]', dlg);
-    var current = null, seq = 0, fontSeq = 0;
+    var prevBtn = $('[data-hp-pv-prev]', dlg), nextBtn = $('[data-hp-pv-next]', dlg), dl = $('[data-hp-pv-download]', dlg), allBtn = $('[data-hp-pv-all]', dlg);
+    var current = null, seq = 0, fontSeq = 0, observer = null;
+    var READY = [['login', 'Login'], ['alogin', 'After login'], ['status', 'Status'], ['logout', 'Logout'], ['error', 'Error']];
     var files = function () { return $$('[data-hp-file]').map(function (li) { return li.getAttribute('data-hp-file'); }); };
+    var pages = function () { return $$('[data-hp-file][data-gallery]').map(function (li) { return li.getAttribute('data-hp-file'); }); };
     var row = function (path) { return $$('[data-hp-file]').filter(function (li) { return li.getAttribute('data-hp-file') === path; })[0] || null; };
     var el = function (tag, cls, text) {
       var n = document.createElement(tag);
@@ -44,21 +47,46 @@
       if (text != null) { n.textContent = text; }
       return n;
     };
-    var clear = function () { while (body.firstChild) { body.removeChild(body.firstChild); } };
+    var clear = function () {
+      if (observer) { observer.disconnect(); observer = null; }
+      while (body.firstChild) { body.removeChild(body.firstChild); }
+    };
+    var open = function () { if (!dlg.open && window.SN) { SN.openModal(dlg); } };
+    var title = function (text, isPath) {
+      nameEl.textContent = text;
+      nameEl.classList.toggle('mono', !!isPath);
+      nameEl.setAttribute('dir', isPath ? 'ltr' : 'auto');
+    };
+
+    // Page الكاملة in Border Mobile: سكربتاتها Working بلا نفس Default وبلا models and no نوافذ, وسياستها تمنع Connection بالشبكة.
+    // تُعرض بعرض Phone حقيقي (360×740) مصغّرة on قدر الإطار, فتظهر كما on Mobile تماماً
+    var phone = function (html, label) {
+      var ph = el('div', 'hp-phone hp-pv-phone'), screen = el('div', 'hp-screen'), frame = el('iframe');
+      frame.setAttribute('title', label);
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.setAttribute('srcdoc', html);
+      screen.appendChild(frame);
+      ph.appendChild(screen);
+      var fit = function () {
+        var w = screen.clientWidth;
+        if (w) { frame.style.transform = 'scale(' + (w / 360) + ')'; }
+      };
+      if ('ResizeObserver' in window) { new ResizeObserver(fit).observe(screen); } else { setTimeout(fit, 0); window.addEventListener('resize', fit); }
+      return ph;
+    };
+    var pageHtml = function (d) {
+      if (d.complete) { return d.html; }
+      // Page بلا سكربتات (احتياط): نسخة للعرض only
+      var copy = new DOMParser().parseFromString(d.html, 'text/html');
+      sanitize(copy);
+      $$('a[href]', copy).forEach(function (a) { a.setAttribute('href', '#'); });
+      return '<!DOCTYPE html>' + copy.documentElement.outerHTML;
+    };
 
     var draw = function (d) {
       clear();
       if (d.kind === 'page') {
-        var copy = new DOMParser().parseFromString(d.html, 'text/html');
-        sanitize(copy);
-        $$('a[href]', copy).forEach(function (a) { a.setAttribute('href', '#'); });
-        var phone = el('div', 'hp-phone hp-pv-phone'), screen = el('div', 'hp-screen'), frame = el('iframe');
-        frame.setAttribute('title', d.path);
-        frame.setAttribute('sandbox', '');
-        frame.setAttribute('srcdoc', '<!DOCTYPE html>' + copy.documentElement.outerHTML);
-        screen.appendChild(frame);
-        phone.appendChild(screen);
-        body.appendChild(phone);
+        body.appendChild(phone(pageHtml(d), d.path));
       } else if (d.kind === 'image') {
         var box = el('div', 'hp-pv-img'), img = el('img');
         img.alt = '';
@@ -89,40 +117,117 @@
       }
     };
 
+    var fail = function (msg) {
+      body.removeAttribute('aria-busy');
+      clear();
+      body.appendChild(el('div', 'hp-pv-error', msg || 'The file could not be shown.'));
+    };
+    var getFile = function (path) {
+      return fetch(dlg.getAttribute('data-url') + '?path=' + encodeURIComponent(path), { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(json);
+    };
+
+    // File one, والسهمان بين Folder files
     var show = function (path) {
       var list = files(), i = list.indexOf(path), li = row(path), my = ++seq;
       if (i < 0) { return; }
       current = path;
-      nameEl.textContent = path;
+      dlg.classList.remove('is-all');
+      title(path, true);
       metaEl.textContent = li ? li.getAttribute('data-role') : '';
       countEl.textContent = (i + 1) + ' / ' + list.length;
       prevBtn.disabled = i <= 0;
       nextBtn.disabled = i >= list.length - 1;
       dl.setAttribute('href', li ? li.getAttribute('data-download') : '#');
+      allBtn.hidden = pages().length < 2;
       clear();
       body.appendChild(el('span', 'spinner'));
       body.setAttribute('aria-busy', 'true');
-      if (!dlg.open && window.SN) { SN.openModal(dlg); }
-      fetch(dlg.getAttribute('data-url') + '?path=' + encodeURIComponent(path), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-        .then(json).then(function (d) {
-          if (my !== seq) { return; }
-          body.removeAttribute('aria-busy');
-          if (!d || !d.ok) { clear(); body.appendChild(el('div', 'hp-pv-error', (d && d.message) || 'The file could not be shown.')); return; }
-          metaEl.textContent = (li ? li.getAttribute('data-role') + ' · ' : '') + kb(d.size);
-          draw(d);
-        })['catch'](function () {
-          if (my !== seq) { return; }
-          body.removeAttribute('aria-busy');
-          clear();
-          body.appendChild(el('div', 'hp-pv-error', 'The file could not be shown.'));
-        });
+      open();
+      getFile(path).then(function (d) {
+        if (my !== seq) { return; }
+        body.removeAttribute('aria-busy');
+        if (!d || !d.ok) { fail(d && d.message); return; }
+        metaEl.textContent = (li ? li.getAttribute('data-role') + ' · ' : '') + kb(d.size);
+        draw(d);
+      })['catch'](function () { if (my === seq) { fail(); } });
     };
+
+    // All pages معاً: لكل Page Border Mobile يُحمَّل حين يظهر
+    var showAll = function (items) {
+      var my = ++seq;
+      current = null;
+      dlg.classList.add('is-all');
+      title('All pages', false);
+      metaEl.textContent = 'Pages: ' + items.length;
+      allBtn.hidden = true;
+      clear();
+      var grid = el('div', 'hp-pv-all');
+      items.forEach(function (it) {
+        var card = el('div', 'hp-pv-card'), slot = el('div', 'hp-pv-slot'), cap = el(it.path ? 'button' : 'div', 'hp-pv-cap');
+        slot.appendChild(el('span', 'spinner'));
+        if (it.path) {
+          cap.type = 'button';
+          cap.setAttribute('data-hp-preview', it.path);
+        }
+        cap.appendChild(el('b', '', it.label));
+        if (it.path) { var nm = el('span', 'mono', it.path); nm.setAttribute('dir', 'ltr'); cap.appendChild(nm); }
+        card.appendChild(slot);
+        card.appendChild(cap);
+        card._load = function () {
+          if (card._started) { return; }
+          card._started = true;
+          it.load().then(function (html) {
+            if (my !== seq) { return; }
+            while (slot.firstChild) { slot.removeChild(slot.firstChild); }
+            if (html === null) { slot.appendChild(el('div', 'hp-pv-error', 'The file could not be shown.')); return; }
+            slot.appendChild(phone(html, it.label));
+          })['catch'](function () {
+            if (my !== seq) { return; }
+            while (slot.firstChild) { slot.removeChild(slot.firstChild); }
+            slot.appendChild(el('div', 'hp-pv-error', 'The file could not be shown.'));
+          });
+        };
+        grid.appendChild(card);
+      });
+      body.appendChild(grid);
+      open();
+      var cards = $$('.hp-pv-card', grid);
+      if ('IntersectionObserver' in window) {
+        observer = new IntersectionObserver(function (entries) {
+          entries.forEach(function (en) { if (en.isIntersecting) { en.target._load(); } });
+        }, { root: body, rootMargin: '400px 0px' });
+        cards.forEach(function (c) { observer.observe(c); });
+      } else {
+        cards.forEach(function (c) { c._load(); });
+      }
+    };
+    var showFolder = function () {
+      showAll(pages().map(function (p) {
+        var li = row(p);
+        return { path: p, label: li ? li.getAttribute('data-role') || p : p, load: function () {
+          return getFile(p).then(function (d) { return d && d.ok && d.kind === 'page' ? pageHtml(d) : null; });
+        } };
+      }));
+    };
+    var showReady = function (form) {
+      showAll(READY.map(function (x) {
+        return { path: '', label: x[1], load: function () {
+          var fd = new FormData(form);
+          fd.append('page', x[0]);
+          return fetch(form.getAttribute('data-preview'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': CSRF } })
+            .then(json).then(function (d) { return d && d.ok ? d.html : null; });
+        } };
+      }));
+    };
+
     var step = function (d) {
+      if (current === null) { return; }
       var list = files(), i = list.indexOf(current);
       if (list[i + d] !== undefined) { show(list[i + d]); }
     };
     prevBtn.addEventListener('click', function () { step(-1); });
     nextBtn.addEventListener('click', function () { step(1); });
+    allBtn.addEventListener('click', showFolder);
     // الأسهم in panel المفاتيح باتجاه Page: in العربية السهم الأيسر للتالي
     document.addEventListener('keydown', function (e) {
       if (!dlg.open || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) { return; }
@@ -133,15 +238,20 @@
     });
     dlg.addEventListener('close', function () { seq++; current = null; clear(); });
     document.addEventListener('click', function (e) {
-      var b = e.target && e.target.closest ? e.target.closest('[data-hp-preview]') : null;
-      if (b) { e.preventDefault(); show(b.getAttribute('data-hp-preview')); }
+      var t = e.target && e.target.closest ? e.target : null;
+      if (!t) { return; }
+      var b = t.closest('[data-hp-preview]');
+      if (b) { e.preventDefault(); show(b.getAttribute('data-hp-preview')); return; }
+      if (t.closest('[data-hp-preview-all]')) { e.preventDefault(); showFolder(); return; }
+      var r = t.closest('[data-hp-ready-all]');
+      if (r) { e.preventDefault(); var f = $('[data-hp-ready]'); if (f) { showReady(f); } }
     });
-    // yet Upload: تُفتح Preview Login page (or أول File), ويُحذف الطلب from Link
+    // yet Upload: Shown Every pages Folder كاملة (or أول File إن لم تكن pages), ويُحذف الطلب from Link
     if (/[?&]preview=1(&|$)/.test(location.search)) {
-      var first = files();
       if (window.history && history.replaceState) { history.replaceState(null, '', location.pathname + location.search.replace(/([?&])preview=1(&|$)/, function (m, a, b) { return b ? a : ''; }) + location.hash); }
-      if (first.length) { show(first.indexOf('login.html') > -1 ? 'login.html' : first[0]); }
+      if (pages().length) { showFolder(); } else if (files().length) { show(files()[0]); }
     }
+    return { getFile: getFile, pageHtml: pageHtml };
   })();
 
   // وضع النشر يتبع التبويب الظاهر
@@ -483,33 +593,28 @@
       })['catch'](function () {});
   }
 
-  // Preview pages Folder الأخرى (After login, Status, Logout, Error) in الإطار نفسه, للعرض only
+  // pages Folder in الإطار نفسه كاملة كما يراها Customer (سكربتاتها والمكتبة بواجهة وهمية), وشاشة التحديد بلا سكربتات
   var custPages = $('[data-hp-custom-pages]');
   var pageView = 'login';
   function markPage(pg) {
     pageView = pg;
     if (custPages) { $$('[data-page]', custPages).forEach(function (x) { x.classList.toggle('is-active', x.getAttribute('data-page') === pg); }); }
   }
+  function stageShow(pg) {
+    markPage(pg);
+    fetch(picker.getAttribute('data-preview') + '?path=' + encodeURIComponent(pg + '.html'), { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(json).then(function (d) {
+      if (!d || !d.ok || d.kind !== 'page' || pageView !== pg || step !== 'done') { return; }
+      picker.setAttribute('sandbox', 'allow-scripts');
+      picker.setAttribute('srcdoc', d.html);
+    })['catch'](function () {});
+  }
   if (custPages) {
     $$('[data-page]', custPages).forEach(function (b) {
       b.addEventListener('click', function () {
-        var pg = b.getAttribute('data-page');
-        markPage(pg);
         stop();
+        step = 'done';
         if (steps) { steps.hidden = true; }
-        if (pg === 'login') {
-          step = 'done';
-          if (source !== null) { render(); }
-          return;
-        }
-        fetch(picker.getAttribute('data-source') + '?page=' + encodeURIComponent(pg), { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(json).then(function (d) {
-          if (!d || !d.ok || pageView !== pg) { return; }
-          var copy = new DOMParser().parseFromString(d.html, 'text/html');
-          sanitize(copy);
-          $$('a[href]', copy).forEach(function (a) { a.setAttribute('href', '#'); });
-          picker.setAttribute('sandbox', '');
-          picker.setAttribute('srcdoc', '<!DOCTYPE html>' + copy.documentElement.outerHTML);
-        })['catch'](function () {});
+        stageShow(b.getAttribute('data-page'));
       });
     });
   }
@@ -540,14 +645,8 @@
   var doneBtn = $('[data-hp-pick-done]');
   if (doneBtn) { doneBtn.addEventListener('click', function () { stop(); setStep('done'); }); }
 
-  // Preview الأولى: Page بلا Select
-  fetch(picker.getAttribute('data-source'), { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(json).then(function (d) {
-    if (!d || !d.ok) { return; }
-    source = d.html;
-    doc = new DOMParser().parseFromString(source, 'text/html');
-    items = $$(CANDIDATES, doc.body);
-    step = 'done';
-    render();
-  })['catch'](function () {});
+  // Preview الأولى: Login page كاملة
+  step = 'done';
+  stageShow('login');
   window.addEventListener('pagehide', stop);
 })(window, document);

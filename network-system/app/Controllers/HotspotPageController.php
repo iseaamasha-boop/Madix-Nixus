@@ -455,7 +455,8 @@ final class HotspotPageController extends Controller
     }
 
     /**
-     * معاينة ملف من مجلد «صفحتي»: الصفحات بقيم MikroTik تجريبية وأنماطها وصورها مضمّنة (تُعرض في إطار معزول بلا سكربتات)،
+     * معاينة ملف من مجلد «صفحتي»: الصفحة كاملة كما يراها الزبون (HotspotBundle::previewPage: المربوطة بسكربتاتها وأنماطها وصورها،
+     * والمكتبة مع واجهة وهمية ببيانات الشبكة؛ تُعرض في إطار sandbox="allow-scripts" بلا نفس الأصل وبلا اتصال بالشبكة)،
      * والصور والخطوط والوسائط بصيغة data: (تُعرض في img وvideo وaudio وخط، فلا يعمل فيها سكربت)، والأنماط والسكربتات والنصوص نصاً.
      */
     public function filePreview(Request $request): Response
@@ -471,8 +472,12 @@ final class HotspotPageController extends Controller
         $role = HotspotBundle::role($path);
         $out = ['ok' => true, 'path' => $path, 'size' => strlen($content), 'role' => $role];
         if ($ext === 'html' || $ext === 'htm') {
+            // الصفحة كاملة كما يراها الزبون: النسخة المربوطة بسكربتاتها والمكتبة مع واجهة وهمية ببيانات الشبكة
+            $pub = HotspotBundle::published($row, false, $files);
             $out['kind'] = 'page';
-            $out['html'] = HotspotBundle::inline(HotspotPage::servlet($content, $this->sampleFor($path)), $path, $files);
+            $out['complete'] = true;
+            $out['linked'] = (bool) $pub[$path]['linked'];
+            $out['html'] = HotspotBundle::previewPage($pub[$path]['content'], $path, $files, $this->sampleFor($path), $this->previewData());
         } elseif (in_array($role, ['image', 'font', 'media'], true)) {
             $out['kind'] = $role;
             $out['mime'] = HotspotBundle::MIME[$ext] ?? 'application/octet-stream';

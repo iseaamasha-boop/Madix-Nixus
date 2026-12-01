@@ -115,6 +115,10 @@ async function check(page, url, w, h) {
 
   await net.page.goto(BASE + '/' + TENANT + '/');
   let netLinks = await links(net.page, '.sidebar a[href], .topbar a[href]');
+  // صفحة جهاز MikroTik: النظرة العامة وقسم الهوتسبوت وجدول (أقسامها بعرض الجوال وبالسهمين)
+  await net.page.goto(BASE + '/' + TENANT + '/routers');
+  const routerHref = (await links(net.page, 'a[href]')).find((h) => /\/routers\/\d+$/.test(h));
+  if (routerHref) { netLinks = netLinks.concat([routerHref, routerHref + '?tab=hotspot', routerHref + '?tab=active']); }
   await adm.page.goto(BASE + '/admin');
   let admLinks = await links(adm.page, '.sidebar a[href], .admin-nav a[href], nav a[href]');
   admLinks = admLinks.filter((h) => h.startsWith('/admin'));

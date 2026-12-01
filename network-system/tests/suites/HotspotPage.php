@@ -648,9 +648,19 @@ return [
         // معاينة كل ملف بنوعه: الصفحات بقيم تجريبية وأنماطها وصورها، والصور data:، والأنماط نصاً، والمسار المجهول 404
         $pv = static fn (string $path): array => $h->ajax('GET', $t['path'] . '/hotspot/page/custom/preview?path=' . rawurlencode($path));
         $sp = $pv('status.html');
-        T::eq(['page', 'status'], [$sp['json']['kind'] ?? null, $sp['json']['role'] ?? null], 'status.html is a page');
-        T::contains('d0012345', (string) ($sp['json']['html'] ?? ''), 'page with sample MikroTik values');
-        T::contains('url("data:image/png;base64,', (string) ($sp['json']['html'] ?? ''), 'its stylesheet and the image the stylesheet uses inlined');
+        $sh = (string) ($sp['json']['html'] ?? '');
+        T::eq(['page', 'status', true, true], [$sp['json']['kind'] ?? null, $sp['json']['role'] ?? null, $sp['json']['complete'] ?? null, $sp['json']['linked'] ?? null], 'status.html is a page, complete and linked');
+        T::contains('d0012345', $sh, 'page with sample MikroTik values');
+        T::contains('url("data:image/png;base64,', $sh, 'its stylesheet and the image the stylesheet uses inlined');
+        // كاملة كما يراها الزبون: كتلة الربط والمكتبة بواجهة وهمية مكان ملف الإعداد، وسياسة تمنع الاتصال بالشبكة
+        T::contains('SNHotspot.statusBox()', $sh, 'the status block runs in the preview');
+        T::contains('window.XMLHttpRequest=X', $sh, 'mock API instead of the system');
+        T::contains('SNHotspot', $sh);
+        T::notContains('<script src="sn-config.js">', $sh, 'no real config file');
+        T::contains("connect-src 'none'", $sh, 'the preview cannot reach the network');
+        T::ok(strpos($sh, "connect-src 'none'") < strpos($sh, 'window.XMLHttpRequest=X'), 'the policy comes before any script');
+        T::notContains('http-equiv="refresh"', (string) ($pv('alogin.html')['json']['html'] ?? ''), 'no automatic redirect in the preview');
+        T::contains('SN_TR', (string) ($pv('error.html')['json']['html'] ?? ''), 'error page with its Arabic message');
         T::eq(['image', 'data:image/png;base64,' . base64_encode($f['img/logo.png'])], [$pv('img/logo.png')['json']['kind'] ?? null, $pv('img/logo.png')['json']['data'] ?? null], 'image as data:');
         T::eq(['text', $f['css/style.css']], [$pv('css/style.css')['json']['kind'] ?? null, $pv('css/style.css')['json']['text'] ?? null], 'stylesheet as text');
         T::eq('page', $pv('login.html')['json']['kind'] ?? null, 'login.html');
