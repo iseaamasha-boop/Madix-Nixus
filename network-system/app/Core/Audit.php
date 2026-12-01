@@ -47,6 +47,7 @@ final class Audit
         'cards.account'       => 'الحسابات الخاصة',
         'hotspot.ads'         => 'إعلانات صفحة الهوتسبوت',
         'router.connect'      => 'ربط جهاز MikroTik',
+        'router.push_cards'   => 'رفع كروت إلى جهاز MikroTik',
         'usage.cap'           => 'تحديد السرعة',
         'card.update'         => 'تعديل كرت',
         'card.password'       => 'تغيير كلمة مرور كرت',

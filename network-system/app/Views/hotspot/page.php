@@ -3,10 +3,11 @@
  * صفحة الهوتسبوت على أجهزة MikroTik: «صفحة جاهزة» و«صفحتي»، والنشر والاسترجاع على كل الأجهزة.
  * @var App\Core\View $v @var array $routers @var array $settings @var ?array $ready @var ?array $custom @var array $sizes
  * @var array $customSettings @var ?array $detect @var array $selectors @var string $tab @var string $panel @var string $sdkName @var string $previewHtml
- * @var array $bundle @var array $missing @var array $linkedPages @var array $report @var array $uploadLimits
+ * @var array $bundle @var array $missing @var array $linkedPages @var array $report @var array $uploadLimits @var array $cats
  */
 use App\Services\HotspotBundle;
 use App\Services\HotspotPage;
+use App\Services\HotspotThemes;
 
 $v->title = 'صفحة الدخول';
 $v->style('css/pages/hotspot-page.css');
@@ -49,9 +50,9 @@ $accept = '.zip,' . implode(',', array_map(static fn (string $x): string => '.' 
   <div class="hp-grid">
     <form class="panel hp-form" method="post" action="<?= e(url('/hotspot/page/ready')) ?>" enctype="multipart/form-data" data-hp-ready data-preview="<?= e(url('/hotspot/page/preview')) ?>">
       <?= csrf_field() ?>
-      <div class="panel-head"><h2><?= icon('palette') ?>القالب</h2></div>
+      <div class="panel-head"><h2><?= icon('palette') ?>التصميم</h2></div>
       <div class="panel-body">
-        <div class="hp-templates" role="radiogroup" aria-label="القالب">
+        <div class="hp-templates" role="radiogroup" aria-label="التصميم">
           <?php foreach (HotspotPage::TEMPLATES as $key => $label): ?>
           <label class="hp-tpl">
             <input type="radio" name="template" value="<?= e($key) ?>"<?= old('template', $settings['template']) === $key ? ' checked' : '' ?>>
@@ -68,6 +69,16 @@ $accept = '.zip,' . implode(',', array_map(static fn (string $x): string => '.' 
             <?= error_html('name') ?>
           </div>
           <div class="field">
+            <label for="hp-tagline">الوصف</label>
+            <input class="input" id="hp-tagline" name="tagline" maxlength="80" value="<?= e($val('tagline')) ?>">
+            <?= error_html('tagline') ?>
+          </div>
+          <div class="field">
+            <label for="hp-phone">الهاتف</label>
+            <input class="input" id="hp-phone" name="phone" inputmode="tel" dir="ltr" maxlength="25" value="<?= e($val('phone')) ?>">
+            <?= error_html('phone') ?>
+          </div>
+          <div class="field">
             <label for="hp-wa">واتساب</label>
             <input class="input" id="hp-wa" name="whatsapp" inputmode="tel" dir="ltr" maxlength="25" value="<?= e($val('whatsapp')) ?>">
             <?= error_html('whatsapp') ?>
@@ -77,10 +88,28 @@ $accept = '.zip,' . implode(',', array_map(static fn (string $x): string => '.' 
         <div class="field">
           <span class="field-label">اللون</span>
           <div class="hp-colors" role="radiogroup" aria-label="اللون">
+            <label class="hp-color hp-color-auto" title="لون التصميم"><input type="radio" name="color" value="auto"<?= $settings['color'] === '' ? ' checked' : '' ?>><span><?= icon('sparkles', 'icon-sm') ?></span></label>
             <?php foreach (HotspotPage::COLORS as $c): ?>
             <label class="hp-color" style="--c:<?= e($c) ?>"><input type="radio" name="color" value="<?= e($c) ?>"<?= $settings['color'] === $c ? ' checked' : '' ?>><span></span></label>
             <?php endforeach; ?>
-            <label class="hp-color hp-color-any" title="لون آخر"><input type="color" name="color_any" value="<?= e($settings['color']) ?>" data-hp-color-any><span><?= icon('palette', 'icon-sm') ?></span></label>
+            <label class="hp-color hp-color-any" title="لون آخر"><input type="color" name="color_any" value="<?= e($settings['color'] !== '' ? $settings['color'] : HotspotPage::COLORS[0]) ?>" data-hp-color-any><span><?= icon('palette', 'icon-sm') ?></span></label>
+          </div>
+        </div>
+
+        <div class="hp-fields">
+          <div class="field">
+            <label for="hp-font">الخط</label>
+            <select class="input" id="hp-font" name="font">
+              <option value="">خط التصميم</option>
+              <?php foreach (HotspotThemes::FONTS as $fk => $f): ?>
+              <option value="<?= e($fk) ?>"<?= $settings['font'] === $fk ? ' selected' : '' ?>><?= e($f[0]) ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="field">
+            <label for="hp-ticker">نص الشريط</label>
+            <input class="input" id="hp-ticker" name="ticker" maxlength="160" value="<?= e($val('ticker')) ?>">
+            <?= error_html('ticker') ?>
           </div>
         </div>
 
@@ -91,25 +120,71 @@ $accept = '.zip,' . implode(',', array_map(static fn (string $x): string => '.' 
               <?php if ($settings['logo'] !== ''): ?><span class="hp-logo-now"><?= upload_img($settings['logo'], 'alt="" width="40" height="40"') ?></span><?php endif; ?>
               <input class="input" type="file" id="hp-logo" name="logo" accept="image/png,image/jpeg,image/webp">
             </div>
+            <label class="switch mt-1"><input type="checkbox" name="logo_plain" value="1"<?= $settings['logo_plain'] ? ' checked' : '' ?>><span class="track"></span><span>خلفية شفافة للشعار</span></label>
             <?php if ($settings['logo'] !== ''): ?><label class="switch mt-1"><input type="checkbox" name="remove_logo" value="1"><span class="track"></span><span>حذف الشعار</span></label><?php endif; ?>
             <?= error_html('logo') ?>
           </div>
-          <div class="field" data-hp-bg<?= $settings['template'] === 'photo' ? '' : ' hidden' ?>>
-            <label for="hp-bg">الخلفية</label>
+          <div class="field">
+            <label for="hp-bg">خلفية الرأس</label>
             <input class="input" type="file" id="hp-bg" name="bg" accept="image/png,image/jpeg,image/webp">
             <?php if ($settings['bg'] !== ''): ?><label class="switch mt-1"><input type="checkbox" name="remove_bg" value="1"><span class="track"></span><span>حذف الخلفية</span></label><?php endif; ?>
             <?= error_html('bg') ?>
           </div>
         </div>
 
+        <div class="field">
+          <label for="hp-footer">نص التذييل</label>
+          <textarea class="input" id="hp-footer" name="footer" rows="2" maxlength="300"><?= e($val('footer')) ?></textarea>
+          <?= error_html('footer') ?>
+        </div>
+
+        <div class="hp-box">
+          <label class="switch"><input type="checkbox" name="pay_on" value="1" data-hp-toggle="pay"<?= $settings['pay_on'] ? ' checked' : '' ?>><span class="track"></span><span><?= icon('wallet', 'icon-sm') ?>زر الدفع</span></label>
+          <div class="hp-fields mt-2" data-hp-part="pay"<?= $settings['pay_on'] ? '' : ' hidden' ?>>
+            <div class="field">
+              <label for="hp-pay-label">نص الزر</label>
+              <input class="input" id="hp-pay-label" name="pay_label" maxlength="40" value="<?= e($val('pay_label')) ?>">
+              <?= error_html('pay_label') ?>
+            </div>
+            <div class="field">
+              <label for="hp-pay-link">الرابط</label>
+              <input class="input" id="hp-pay-link" name="pay_link" dir="ltr" maxlength="300" inputmode="url" value="<?= e($val('pay_link')) ?>">
+              <?= error_html('pay_link') ?>
+            </div>
+            <div class="field">
+              <label for="hp-pay-icon">أيقونة الزر</label>
+              <div class="hp-file">
+                <?php if ($settings['pay_icon'] !== ''): ?><span class="hp-logo-now"><?= upload_img($settings['pay_icon'], 'alt="" width="40" height="40"') ?></span><?php endif; ?>
+                <input class="input" type="file" id="hp-pay-icon" name="pay_icon" accept="image/png,image/jpeg,image/webp">
+              </div>
+              <?php if ($settings['pay_icon'] !== ''): ?><label class="switch mt-1"><input type="checkbox" name="remove_pay_icon" value="1"><span class="track"></span><span>حذف الأيقونة</span></label><?php endif; ?>
+              <?= error_html('pay_icon') ?>
+            </div>
+          </div>
+        </div>
+
+        <div class="hp-box">
+          <label class="switch"><input type="checkbox" name="show_prices" value="1" data-hp-toggle="cards"<?= $settings['show_prices'] ? ' checked' : '' ?>><span class="track"></span><span><?= icon('credit-card', 'icon-sm') ?>البطاقات</span></label>
+          <div class="hp-cards mt-2" data-hp-part="cards"<?= $settings['show_prices'] ? '' : ' hidden' ?>>
+            <?php foreach ($cats as $cat): $cid = (string) $cat['id']; $cs = $settings['cards'][$cid] ?? ['on' => true, 'badge' => '', 'desc' => '']; ?>
+            <div class="hp-card-row">
+              <label class="switch"><input type="checkbox" name="cards[<?= e($cid) ?>][on]" value="1"<?= $cs['on'] ? ' checked' : '' ?>><span class="track"></span><span class="hp-card-name"><?= e($cat['name']) ?></span><span class="hp-card-price"><?= e(money($cat['price'])) ?></span></label>
+              <input class="input input-sm" name="cards[<?= e($cid) ?>][badge]" maxlength="24" value="<?= e($cs['badge']) ?>" placeholder="الشارة" aria-label="الشارة">
+              <input class="input input-sm" name="cards[<?= e($cid) ?>][desc]" maxlength="160" value="<?= e($cs['desc']) ?>" placeholder="الوصف" aria-label="الوصف">
+            </div>
+            <?php endforeach; ?>
+            <?php if (!$cats): ?><p class="text-muted">لا توجد بطاقات تظهر في الهوتسبوت.</p><?php endif; ?>
+            <?= error_html('cards') ?>
+          </div>
+        </div>
+
         <div class="hp-switches">
-          <label class="switch"><input type="checkbox" name="show_prices" value="1"<?= $settings['show_prices'] ? ' checked' : '' ?>><span class="track"></span><span>الأسعار</span></label>
           <label class="switch"><input type="checkbox" name="show_ads" value="1"<?= $settings['show_ads'] ? ' checked' : '' ?>><span class="track"></span><span>الإعلانات</span></label>
         </div>
         <?= error_html('page') ?>
         <div class="hp-size" data-hp-size>
-          <span>login.html <b data-size-login><?= e($kb($sizes['login'])) ?></b> / 30KB</span>
-          <span>المجلد <b data-size-folder><?= e($kb($sizes['folder'])) ?></b> / 120KB</span>
+          <span>login.html <b data-size-login><?= e($kb($sizes['login'])) ?></b> / <?= (int) (HotspotPage::LOGIN_BUDGET / 1024) ?>KB</span>
+          <span>المجلد <b data-size-folder><?= e($kb($sizes['folder'])) ?></b> / <?= (int) (HotspotPage::FOLDER_BUDGET / 1024) ?>KB</span>
         </div>
         <div class="form-actions"><button class="btn btn-primary"><?= icon('save') ?>حفظ</button></div>
       </div>

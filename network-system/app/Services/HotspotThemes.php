@@ -325,7 +325,7 @@ final class HotspotThemes
             $brand = '<div class="brand hb-home">' . self::logo($c, 'logo') . '<h1>' . $h($c['name']) . '</h1>'
                 . ($c['tagline'] !== '' ? '<p class="tag">' . $h($c['tagline']) . '</p>' : '') . "</div>\n";
             if ($c['cards']) {
-                $brand .= '<div class="brand hb-cards"><span class="big">' . self::icon('card') . '</span><h1>قسم البطاقات</h1><p class="tag">تصفح قائمة البطاقات المتاحة لخدمتك</p></div>' . "\n";
+                $brand .= '<div class="brand hb-cards"><span class="bigic">' . self::icon('card') . '</span><h1>قسم البطاقات</h1><p class="tag">تصفح قائمة البطاقات المتاحة لخدمتك</p></div>' . "\n";
             }
         }
         $deco = '<div class="deco" aria-hidden="true"><i class="d1"></i><i class="d2"></i><i class="d3"></i></div>';
@@ -603,8 +603,10 @@ svg{display:inline-block;vertical-align:middle;flex:none}
 .logo.plain img{max-width:150px;max-height:96px}
 h1{font-size:28px;font-weight:800;line-height:1.25;letter-spacing:-.2px}
 .tag{font-size:14.5px;margin-top:6px;opacity:.92}
-.big svg{width:64px;height:64px;margin-bottom:8px}
-.hb-cards{display:none}
+.bigic{display:block;color:inherit}
+.bigic svg{width:64px;height:64px;margin-bottom:8px}
+.hb-cards,#v-cards{display:none}
+.vc #v-cards{display:block}
 .vc .hb-home,.vc #v-home{display:none!important}
 .vc .hb-cards{display:block}
 .vc .tt-home{display:none}
@@ -618,7 +620,7 @@ h1{font-size:28px;font-weight:800;line-height:1.25;letter-spacing:-.2px}
 .pill .sep{display:inline-block;width:1px;height:16px;background:currentColor;opacity:.2;margin:0 12px;vertical-align:-3px}
 .ticker{position:relative;z-index:2;display:-webkit-box;display:-webkit-flex;display:flex;-webkit-box-align:center;-webkit-align-items:center;align-items:center;margin:-22px 14px 0;padding:10px 14px;background:{CARD};border:1px solid {LINE};border-right:4px solid {ACC};border-radius:16px;box-shadow:0 14px 30px -20px rgba(15,23,42,.45)}
 .tk-msg{-webkit-box-flex:1;-webkit-flex:1;flex:1;min-width:0;overflow:hidden;white-space:nowrap;font-size:13px;font-weight:700;color:{MUTED}}
-.tk-msg span{display:inline-block;padding-left:100%;-webkit-animation:snTk 22s linear infinite;animation:snTk 22s linear infinite}
+.tk-msg span{display:inline-block;padding-left:100%;-webkit-animation:snTk 22s linear -9s infinite;animation:snTk 22s linear -9s infinite}
 .tk-hi span{padding-left:0;-webkit-animation:none;animation:none}
 .tk-msg svg{width:16px;height:16px;color:#f59e0b;margin-left:4px;margin-top:-2px}
 @-webkit-keyframes snTk{from{-webkit-transform:translateX(-100%)}to{-webkit-transform:translateX(100%)}}
@@ -628,7 +630,7 @@ h1{font-size:28px;font-weight:800;line-height:1.25;letter-spacing:-.2px}
 .tk-clock b small{font-size:12px;margin-left:4px;color:{ACC}}
 .tk-clock small{display:block;font-size:11px;color:{MUTED};white-space:nowrap}
 .body{position:relative;padding:24px 18px 10px}
-.sec-title{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-box-align:center;-webkit-align-items:center;align-items:center;-webkit-box-pack:center;-webkit-justify-content:center;justify-content:center;margin:4px 0 18px;font-size:21px;font-weight:800;color:{INK}}
+.sec-title{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-box-align:center;-webkit-align-items:center;align-items:center;-webkit-box-pack:center;-webkit-justify-content:center;justify-content:center;margin:4px 0 18px;font-size:21px;font-weight:800;color:{INK};white-space:nowrap}
 .sec-title .ic{width:26px;height:26px;color:{ACC};margin-left:8px}
 .sec-title small{font-size:13px;font-weight:500;color:{MUTED};border-right:1px solid {LINE};margin-right:12px;padding-right:12px}
 .fld{position:relative;display:block;margin-bottom:14px}
@@ -687,8 +689,8 @@ h1{font-size:28px;font-weight:800;line-height:1.25;letter-spacing:-.2px}
 .pc-tile i{display:block;width:56%;height:1.5px;margin:12px auto;background:rgba(255,255,255,.45)}
 .pc-body{-webkit-box-flex:1;-webkit-flex:1;flex:1;min-width:0;padding:16px}
 .pc-top{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-box-pack:justify;-webkit-justify-content:space-between;justify-content:space-between;-webkit-box-align:start;-webkit-align-items:flex-start;align-items:flex-start}
-.pc-name{font-size:19px;font-weight:800;color:{INK}}
-.pc-badge{-webkit-box-flex:0;-webkit-flex:none;flex:none;margin-right:8px;padding:3px 12px;border:1px solid;border-radius:999px;font-size:12px;font-weight:800;white-space:nowrap}
+.pc-name{font-size:17.5px;font-weight:800;color:{INK};line-height:1.35}
+.pc-badge{-webkit-box-flex:0;-webkit-flex:none;flex:none;margin-right:6px;padding:2px 10px;border:1px solid;border-radius:999px;font-size:11.5px;font-weight:800;white-space:nowrap}
 .pc-sub{margin-top:3px;font-size:13.5px;font-weight:800}
 .pc-desc{margin-top:8px;font-size:13px;line-height:1.75;color:{MUTED}}
 .empty{padding:30px 10px;text-align:center;color:{MUTED}}
@@ -707,8 +709,9 @@ h2{font-size:24px;font-weight:800;text-align:center;color:{INK};line-height:1.35
 .li>span svg{width:22px;height:22px;margin-left:10px;color:{ACC}}
 .li>b{font-size:15.5px;font-weight:800;color:{INK};text-align:left;margin-right:12px;word-break:break-all}
 .count{margin-top:16px;padding:16px 18px;border:1px solid {LINE};border-radius:20px;background:{CARD}}
-.ct{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-box-pack:justify;-webkit-justify-content:space-between;justify-content:space-between;font-size:14px;font-weight:800;color:{INK}}
-.ct b{font-weight:700;color:{MUTED}}
+.ct{display:-webkit-box;display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-box-pack:justify;-webkit-justify-content:space-between;justify-content:space-between;font-size:14px;font-weight:800;color:{INK}}
+.ct span{margin-left:10px}
+.ct b{font-weight:700;color:{MUTED};white-space:nowrap}
 .bar{height:10px;margin-top:12px;border-radius:99px;background:{LINE};overflow:hidden}
 .bar i{display:block;height:100%;border-radius:99px;background-color:{BTNC};background-image:{BTN};-webkit-transform-origin:100% 50%;transform-origin:100% 50%;-webkit-animation:snBar 5s linear forwards;animation:snBar 5s linear forwards}
 @-webkit-keyframes snBar{from{-webkit-transform:scaleX(1)}to{-webkit-transform:scaleX(0)}}
@@ -793,6 +796,8 @@ CSS,
 .go{box-shadow:0 16px 30px -16px rgba(234,88,12,.6)}
 CSS,
             'glass' => <<<CSS
+.sec-title{font-size:19px}
+.sec-title small{font-size:12px;margin-right:10px;padding-right:10px}
 body{background-color:#f1efff;background-image:radial-gradient(circle at 10% 8%,#fbcfe8 0,rgba(251,207,232,0) 42%),radial-gradient(circle at 92% 18%,#bfdbfe 0,rgba(191,219,254,0) 45%),radial-gradient(circle at 50% 100%,#ddd6fe 0,rgba(221,214,254,0) 55%);background-attachment:fixed}
 .hero{padding-bottom:20px}
 .logo{background:rgba(255,255,255,.7);border-color:#fff;color:{C};box-shadow:0 16px 34px -20px rgba(79,70,229,.5)}

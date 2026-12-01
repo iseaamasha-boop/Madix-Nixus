@@ -16,20 +16,27 @@ use App\Core\Settings;
  */
 final class HotspotPage
 {
+    /** تصاميم «صفحة جاهزة» (HotspotThemes::THEMES) */
     public const TEMPLATES = [
-        'simple'  => 'بسيط',
-        'photo'   => 'صورة خلفية',
-        'glass'   => 'زجاجي',
-        'dark'    => 'داكن',
-        'elegant' => 'أنيق',
+        'madix'    => 'ماديكس',
+        'emerald'  => 'زمرّدي',
+        'ocean'    => 'محيطي',
+        'midnight' => 'ليلي',
+        'royal'    => 'ملكي',
+        'sunset'   => 'غروب',
+        'glass'    => 'زجاجي',
+        'minimal'  => 'بسيط',
+        'carbon'   => 'كربوني',
+        'mint'     => 'نعناعي',
     ];
 
     public const COLORS = ['#2453d6', '#0e7490', '#0f766e', '#7c3aed', '#be123c', '#c2410c', '#b45309', '#1e293b'];
 
-    /** الحدود: login.html بلا الشعار، والمجلد كله، والشعار بعد التصغير، وصفحة الزبون المرفوعة */
-    public const LOGIN_BUDGET = 30 * 1024;
-    public const FOLDER_BUDGET = 120 * 1024;
+    /** الحدود: login.html بلا الشعار، والمجلد كله (مع الخط والمكتبة)، والشعار وأيقونة زر الدفع بعد التصغير، وصفحة الزبون المرفوعة */
+    public const LOGIN_BUDGET = 40 * 1024;
+    public const FOLDER_BUDGET = 400 * 1024;
     public const LOGO_MAX = 24 * 1024;
+    public const ICON_MAX = 12 * 1024;
     public const UPLOAD_MAX = 300 * 1024;
 
     /** رسائل جهاز MikroTik الإنجليزية الشائعة (errors.txt الافتراضي) وترجمتها: نمط => نص */
@@ -55,7 +62,7 @@ final class HotspotPage
     /** متغيرات MikroTik التي تكتبها القوالب وكتلة الربط (أي «$(» غيرها في ملف مولّد خطأ) */
     public const SERVLET_VARS = ['link-login-only', 'link-login', 'link-orig', 'link-orig-esc', 'link-logout', 'link-status', 'link-redirect', 'link-redirect-esc',
         'chap-id', 'chap-challenge', 'mac', 'ip', 'username', 'username-esc', 'error', 'error-esc', 'identity', 'session-time-left', 'session-time-left-secs',
-        'uptime', 'uptime-secs', 'bytes-in', 'bytes-out', 'bytes-in-nice', 'bytes-out-nice', 'remain-bytes-total', 'refresh-timeout', 'refresh-timeout-secs', 'link-redirect'];
+        'uptime', 'uptime-secs', 'bytes-in', 'bytes-out', 'bytes-in-nice', 'bytes-out-nice', 'remain-bytes-total', 'refresh-timeout', 'refresh-timeout-secs', 'link-redirect', 'mac-esc'];
 
     // ---------------------------------------------------------------------
     // التخزين
@@ -83,16 +90,47 @@ final class HotspotPage
     {
         $row ??= self::row('ready');
         $s = $row ? (array) json_decode((string) $row['settings'], true) : [];
+        $saved = (string) ($row['template'] ?? '');
+        $color = strtolower(trim((string) ($s['color'] ?? '')));
+        // لون القوالب السابقة الافتراضي: التصميم الجديد يأخذ لونه هو
+        if ($saved !== '' && !isset(HotspotThemes::THEMES[$saved]) && $color === self::COLORS[0]) {
+            $color = '';
+        }
+        $cards = [];
+        foreach ((array) ($s['cards'] ?? []) as $id => $x) {
+            if (is_array($x) && preg_match('/^\d{1,9}$/', (string) $id)) {
+                $cards[(string) $id] = ['on' => !empty($x['on']), 'badge' => (string) ($x['badge'] ?? ''), 'desc' => (string) ($x['desc'] ?? '')];
+            }
+        }
         return [
-            'template'    => isset(self::TEMPLATES[$row['template'] ?? '']) ? (string) $row['template'] : 'simple',
+            'template'    => HotspotThemes::key($saved),
             'name'        => trim((string) ($s['name'] ?? '')) !== '' ? (string) $s['name'] : Settings::networkName(),
-            'color'       => self::color((string) ($s['color'] ?? self::COLORS[0])),
+            'tagline'     => (string) ($s['tagline'] ?? 'إنترنت أسرع، اتصال أقوى، تجربة بلا توقف'),
+            'color'       => $color === '' ? '' : self::color($color),
+            'font'        => isset(HotspotThemes::FONTS[(string) ($s['font'] ?? '')]) ? (string) $s['font'] : '',
             'whatsapp'    => (string) ($s['whatsapp'] ?? self::whatsappDigits((string) Settings::get('general.whatsapp', ''))),
+            'phone'       => (string) ($s['phone'] ?? self::phoneDigits((string) Settings::get('general.phone', ''))),
+            'footer'      => (string) ($s['footer'] ?? ''),
+            'ticker'      => (string) ($s['ticker'] ?? 'يسعدنا تقديم أفضل سرعات التصفح طوال اليوم'),
             'show_prices' => (bool) ($s['show_prices'] ?? true),
             'show_ads'    => (bool) ($s['show_ads'] ?? true),
             'logo'        => (string) ($s['logo'] ?? ''),
+            'logo_plain'  => (bool) ($s['logo_plain'] ?? false),
             'bg'          => (string) ($s['bg'] ?? ''),
+            'pay_on'      => (bool) ($s['pay_on'] ?? false),
+            'pay_label'   => (string) ($s['pay_label'] ?? 'شراء البطاقات'),
+            'pay_link'    => (string) ($s['pay_link'] ?? ''),
+            'pay_icon'    => (string) ($s['pay_icon'] ?? ''),
+            'cards'       => $cards,
         ];
+    }
+
+    /** رقم هاتف للعرض والاتصال: أرقام لاتينية و+ في البداية فقط، أو فارغ */
+    public static function phoneDigits(string $s): string
+    {
+        $d = (string) preg_replace('/[^\d+]/', '', latin_digits($s));
+        $d = ($d !== '' && $d[0] === '+' ? '+' : '') . str_replace('+', '', $d);
+        return strlen(ltrim($d, '+')) >= 6 && strlen(ltrim($d, '+')) <= 15 ? $d : '';
     }
 
     // ---------------------------------------------------------------------
@@ -206,33 +244,27 @@ final class HotspotPage
     // ---------------------------------------------------------------------
 
     /**
-     * ملفات المجلد: [اسم الملف => المحتوى] للصفحات، والشعار إن وُجد.
-     * $logo: [اسم الملف, البايتات] أو null
+     * ملفات المجلد: [اسم الملف => المحتوى]: الصفحات بترتيب READY_PAGES، ثم الخط (fonts/…)، والشعار وأيقونة زر الدفع إن وُجدا.
+     * $logo و$payIcon: [اسم الملف, البايتات] أو null؛ $bgUrl: صورة خلفية الرأس
      */
-    public static function readyFiles(array $s, ?array $logo = null, ?string $bgUrl = null): array
+    public static function readyFiles(array $s, ?array $logo = null, ?string $bgUrl = null, ?array $payIcon = null): array
     {
-        $t = isset(self::TEMPLATES[$s['template'] ?? '']) ? $s['template'] : 'simple';
-        $p = self::palette((string) $s['color']);
-        $css = strtr(self::baseCss() . self::templateCss($t, $bgUrl), $p);
-        $name = trim((string) $s['name']) !== '' ? (string) $s['name'] : Settings::networkName();
-        $ctx = [
-            'name' => $name, 'template' => $t, 'css' => self::minCss($css), 'theme' => $p['{CD}'],
-            'logo' => $logo ? $logo[0] : null, 'whatsapp' => self::whatsappDigits((string) ($s['whatsapp'] ?? '')),
-            'prices' => !empty($s['show_prices']), 'ads' => !empty($s['show_ads']), 'sdk' => HotspotSdk::sdkName(),
-        ];
-        $files = [
-            'login.html'    => self::loginPage($ctx),
-            'alogin.html'   => self::aloginPage($ctx),
-            'status.html'   => self::statusPage($ctx),
-            'logout.html'   => self::logoutPage($ctx),
-            'error.html'    => self::errorPage($ctx),
+        $all = HotspotThemes::files($s, $logo, $bgUrl, $payIcon) + [
             'rlogin.html'   => self::redirectPage('Hotspot login required'),
             'redirect.html' => self::redirectPage('Hotspot redirect'),
         ];
-        if ($logo) {
-            $files[$logo[0]] = $logo[1];
+        $files = [];
+        foreach (self::READY_PAGES as $page) {
+            $files[$page] = $all[$page];
         }
-        return $files;
+        return $files + $all;
+    }
+
+    /** أيقونة زر الدفع المحفوظة كما تُنشر مع الصفحة: [pay.png|pay.jpg, البايتات] */
+    public static function payIconFile(string $rel): ?array
+    {
+        $f = self::logoFile($rel);
+        return $f ? ['pay.' . substr($f[0], 5), $f[1]] : null;
     }
 
     /** الشعار المحفوظ كما يُنشر مع الصفحة: [logo.png|logo.jpg, البايتات] */
@@ -326,10 +358,13 @@ final class HotspotPage
         $vars = self::stayVars(self::sampleVars($page === 'error.html' ? ['error' => 'invalid username or password'] : []), $stay);
         $html = self::servlet((string) ($files[$page] ?? $files['login.html']), $vars);
         $html = str_replace("<script src=\"sn-config.js\"></script>\n<script src=\"" . self::h(HotspotSdk::sdkName()) . "\"></script>\n", self::previewShim($data), $html);
-        if ($logo) {
-            $uri = 'data:image/' . (str_ends_with($logo[0], '.png') ? 'png' : 'jpeg') . ';base64,' . base64_encode($logo[1]);
-            $html = str_replace('src="' . self::h($logo[0]) . '"', 'src="' . $uri . '"', $html);
-        }
+        // الشعار وأيقونة زر الدفع والخط من ملفات المجلد نفسه (data:) فتظهر المعاينة كما على الجهاز
+        $html = (string) preg_replace_callback('/src="((?:logo|pay)\.(?:png|jpg))"/', static function (array $m) use ($files): string {
+            return isset($files[$m[1]]) ? 'src="data:image/' . (str_ends_with($m[1], '.png') ? 'png' : 'jpeg') . ';base64,' . base64_encode($files[$m[1]]) . '"' : $m[0];
+        }, $html);
+        $html = (string) preg_replace_callback('#url\("(fonts/[a-z0-9-]+\.woff2)"\)#', static function (array $m) use ($files): string {
+            return isset($files[$m[1]]) ? 'url("data:font/woff2;base64,' . base64_encode($files[$m[1]]) . '")' : $m[0];
+        }, $html);
         // الإطار يبقى على الصفحة: بلا تحديث تلقائي (صفحة بعد الدخول)، والروابط لا تنقل
         return self::previewGuard($html, $stay);
     }
@@ -406,7 +441,7 @@ final class HotspotPage
     public static function savedReadyFiles(): array
     {
         $s = self::readySettings();
-        return self::readyFiles($s, self::logoFile($s['logo']), $s['template'] === 'photo' ? self::uploadUrl($s['bg']) : null);
+        return self::readyFiles($s, self::logoFile($s['logo']), self::uploadUrl($s['bg']), self::payIconFile($s['pay_icon']));
     }
 
     /** الحجم: login.html بلا الشعار، والمجلد كله مع المكتبة وملف الإعداد */
@@ -422,44 +457,8 @@ final class HotspotPage
         return ['login' => strlen($files['login.html'] ?? ''), 'folder' => $folder];
     }
 
-    private static function minCss(string $css): string
-    {
-        $css = (string) preg_replace('#/\*.*?\*/#s', '', $css);
-        $css = (string) preg_replace('/\s+/', ' ', $css);
-        $css = (string) preg_replace('/\s*([{};:,>])\s*/', '$1', $css);
-        return trim(str_replace(';}', '}', $css));
-    }
-
-    /** بداية كل صفحة */
-    private static function head(array $c, string $title, string $extra = ''): string
-    {
-        return "<!DOCTYPE html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\">\n"
-            . "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n"
-            . "<meta http-equiv=\"pragma\" content=\"no-cache\">\n<meta http-equiv=\"expires\" content=\"-1\">\n"
-            . '<meta name="theme-color" content="' . self::h($c['theme']) . "\">\n" . $extra
-            . '<title>' . self::h($title) . "</title>\n<style>" . $c['css'] . "</style>\n</head>\n"
-            . '<body class="t-' . $c['template'] . "\">\n"
-            . "<div class=\"bg\" aria-hidden=\"true\"><i class=\"b1\"></i><i class=\"b2\"></i><i class=\"b3\"></i></div>\n<main class=\"wrap\">\n";
-    }
-
-    private static function brand(array $c, string $sub = ''): string
-    {
-        $mark = $c['logo']
-            ? '<img class="logo" src="' . self::h($c['logo']) . '" alt="" width="80" height="80">'
-            : '<span class="mark" aria-hidden="true">' . self::h(mb_substr(trim(preg_replace('/^(شبكة|شبكه)\s+/u', '', $c['name']) ?? $c['name']), 0, 1)) . '</span>';
-        return '<header class="brand">' . $mark . '<h1>' . self::h($c['name']) . '</h1>' . ($sub !== '' ? '<p class="sub">' . $sub . '</p>' : '') . "</header>\n";
-    }
-
-    private static function whatsapp(array $c): string
-    {
-        if ($c['whatsapp'] === '') {
-            return '';
-        }
-        return '<a class="wa" href="https://wa.me/' . $c['whatsapp'] . '"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1-.2-.1-1-.4-2-1.2-.7-.7-1.2-1.5-1.4-1.7-.1-.2 0-.4.1-.5l.4-.4.2-.4v-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 1.9s.8 2.2.9 2.4c.1.1 1.6 2.5 4 3.5 2 .8 2.4.6 2.8.6.4 0 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2-.1-.1-.2-.1-.4-.2z"/></svg><span>واتساب</span></a>' . "\n";
-    }
-
     /** المتغيرات للمكتبة (صيغ -esc للنصوص الحرة؛ CHAP كما يكتبه الجهاز داخل نص JavaScript) */
-    private static function mtScript(array $fields): string
+    public static function mtScript(array $fields): string
     {
         $map = [
             'linkLogin' => "'$(link-login-only)'", 'linkOrig' => "snD('$(link-orig-esc)')", 'chapId' => "'$(chap-id)'",
@@ -474,13 +473,9 @@ final class HotspotPage
         return "<script>\nfunction snD(s){try{return decodeURIComponent(String(s).replace(/\\+/g,' '))}catch(e){return s}}\nwindow.SN_MT={" . implode(',', $parts) . "};\n</script>\n";
     }
 
-    private static function sdkTags(array $c): string
-    {
-        return "<script src=\"sn-config.js\"></script>\n<script src=\"" . self::h($c['sdk']) . "\"></script>\n";
-    }
 
     /** ترجمة رسائل جهاز MikroTik الإنجليزية الشائعة (errors.txt الافتراضي) */
-    private static function translateJs(): string
+    public static function translateJs(): string
     {
         $pairs = [];
         foreach (self::ERRORS as $pattern => $ar) {
@@ -502,137 +497,6 @@ final class HotspotPage
             . "if(document.body){walk(document.body);}})();\n";
     }
 
-    private static function loginPage(array $c): string
-    {
-        $html = self::head($c, $c['name']) . '<section class="card">' . "\n" . self::brand($c)
-            . "<form name=\"login\" id=\"sn-form\" action=\"$(link-login-only)\" method=\"post\" autocomplete=\"off\" novalidate>\n"
-            . "<input type=\"hidden\" name=\"dst\" value=\"$(link-orig)\"><input type=\"hidden\" name=\"popup\" value=\"true\">\n"
-            . "<label class=\"field\"><span class=\"lbl\">رقم الكرت</span>"
-            . "<input class=\"in\" id=\"sn-code\" name=\"username\" type=\"text\" dir=\"ltr\" autocomplete=\"off\" autocorrect=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\"••••••\"></label>\n"
-            . "<label class=\"field\" id=\"sn-pass-row\"><span class=\"lbl\">كلمة المرور</span>"
-            . "<input class=\"in\" id=\"sn-pass\" name=\"password\" type=\"password\" dir=\"ltr\" autocomplete=\"off\" placeholder=\"••••\"></label>\n"
-            . "<div class=\"err\" id=\"sn-error\" role=\"alert\" hidden></div>\n"
-            . "<button class=\"go\" id=\"sn-go\" type=\"submit\"><span>دخول</span><i class=\"spin\" aria-hidden=\"true\"></i></button>\n"
-            . "</form>\n" . self::whatsapp($c) . "</section>\n"
-            . ($c['prices'] ? "<section class=\"prices\" id=\"sn-prices\" hidden><h2>الباقات</h2><div id=\"sn-plist\"></div></section>\n" : '')
-            . ($c['ads'] ? "<div id=\"sn-ads\"></div>\n" : '')
-            . "<footer class=\"foot\">$(ip) · $(mac)</footer>\n</main>\n"
-            . self::mtScript(['linkLogin', 'linkOrig', 'chapId', 'chapChallenge', 'mac', 'ip', 'error']) . self::sdkTags($c)
-            . "<script>\n" . self::translateJs()
-            . "(function(){\n"
-            . "var d=document,err=d.getElementById('sn-error');\n"
-            . "if(window.SN_MT&&SN_MT.error){err.textContent=snTr(SN_MT.error);err.removeAttribute('hidden');}\n"
-            . "if(!window.SNHotspot||!SNHotspot.auto){return;}\n"
-            . "SNHotspot.auto({form:'#sn-form',code:'#sn-code',password:'#sn-pass',submit:'#sn-go',error:'#sn-error'});\n"
-            . ($c['prices'] ? self::pricesJs() : '')
-            . "})();\n</script>\n</body>\n</html>\n";
-        return $html;
-    }
-
-    private static function pricesJs(): string
-    {
-        return "SNHotspot.info(function(r){\n"
-            . "if(!r||!r.ok||!r.categories||!r.categories.length){return;}\n"
-            . "var list=d.getElementById('sn-plist');\n"
-            . "for(var i=0;i<r.categories.length&&i<12;i++){\n"
-            . "var c=r.categories[i],el=d.createElement('div'),top=d.createElement('div'),n=d.createElement('b'),p=d.createElement('span'),m=d.createElement('div'),bits=[];\n"
-            . "el.className='pc';top.className='pt';p.className='pp';m.className='pm';\n"
-            . "if(c.color&&/^#[0-9a-f]{6}$/i.test(c.color)){el.style.borderRightColor=c.color;}\n"
-            . "n.appendChild(d.createTextNode(c.name));p.appendChild(d.createTextNode(c.price_text||''));\n"
-            . "var U='غير محدود';if(c.time&&c.time!==U){bits.push(c.time);}if(c.data&&c.data!==U){bits.push(c.data);}if(!bits.length){bits.push(U);}if(c.validity&&c.validity!==U){bits.push('الصلاحية '+c.validity);}\n"
-            . "m.appendChild(d.createTextNode(bits.join(' · ')));\n"
-            . "top.appendChild(n);top.appendChild(p);el.appendChild(top);if(bits.length){el.appendChild(m);}list.appendChild(el);\n"
-            . "}\n"
-            . "d.getElementById('sn-prices').removeAttribute('hidden');\n"
-            . "});\n";
-    }
-
-    private static function aloginPage(array $c): string
-    {
-        return self::head($c, $c['name'], "<meta http-equiv=\"refresh\" content=\"5; url=$(link-redirect)\">\n")
-            . '<section class="card done">' . "\n" . self::brand($c)
-            . "<div class=\"ok\" aria-hidden=\"true\"><svg viewBox=\"0 0 52 52\" width=\"64\" height=\"64\"><circle cx=\"26\" cy=\"26\" r=\"24\"/><path d=\"M15 27l7 7 15-15\"/></svg></div>\n"
-            . "<h2 class=\"title\">تم الاتصال</h2>\n"
-            . "<div class=\"stats\" id=\"sn-stats\" hidden><div class=\"st\"><span>الوقت المتبقي</span><b id=\"sn-time\">—</b></div><div class=\"st\"><span>الرصيد المتبقي</span><b id=\"sn-data\">—</b></div></div>\n"
-            . "<div class=\"bar\" aria-hidden=\"true\"><i></i></div>\n"
-            . "<a class=\"go\" href=\"$(link-redirect)\">متابعة التصفح</a>\n"
-            . "<a class=\"alt\" href=\"$(link-status)\">حالة الاتصال</a>\n"
-            . "</section>\n</main>\n"
-            . self::mtScript(['username', 'mac']) . self::sdkTags($c) . self::statusJs() . "</body>\n</html>\n";
-    }
-
-    /** الوقت والرصيد المتبقي من النظام (SNHotspot.status) */
-    private static function statusJs(): string
-    {
-        return "<script>\n(function(){\n"
-            . "if(!window.SNHotspot||!SNHotspot.status){return;}\n"
-            . "var d=document;\n"
-            . "SNHotspot.status({onResult:function(r){\n"
-            . "if(!r||!r.ok||!r.info){return;}\n"
-            . "var i=r.info,t=d.getElementById('sn-time'),b=d.getElementById('sn-data'),box=d.getElementById('sn-stats'),pl=d.getElementById('sn-plan');\n"
-            . "if(i.remaining_time!=null&&t){t.textContent=SNHotspot.formatDuration(i.remaining_time);}\n"
-            . "if(i.remaining_data!=null&&b){b.textContent=SNHotspot.formatBytes(i.remaining_data);}\n"
-            . "if(pl&&(i.category||i.plan)){pl.textContent=i.category||i.plan;pl.parentNode.removeAttribute('hidden');}\n"
-            . "if(box){box.removeAttribute('hidden');}\n"
-            . "}});\n})();\n</script>\n";
-    }
-
-    private static function statusPage(array $c): string
-    {
-        $head = "$(if refresh-timeout)<meta http-equiv=\"refresh\" content=\"$(refresh-timeout-secs)\">$(endif)\n";
-        return self::head($c, $c['name'], $head) . '<section class="card">' . "\n" . self::brand($c)
-            . "<div class=\"badge\"><i></i>متصل</div>\n"
-            . "<div class=\"who\" dir=\"ltr\">$(username)</div>\n"
-            . "<p class=\"plan\" hidden><span id=\"sn-plan\"></span></p>\n"
-            . "<div class=\"stats\" id=\"sn-stats\">\n"
-            . "<div class=\"st\"><span>الوقت المتبقي</span><b id=\"sn-time\" dir=\"ltr\">$(if session-time-left)$(session-time-left)$(else)—$(endif)</b></div>\n"
-            . "<div class=\"st\"><span>الرصيد المتبقي</span><b id=\"sn-data\" dir=\"ltr\">—</b></div>\n"
-            . "<div class=\"st\"><span>مدة الجلسة</span><b dir=\"ltr\" data-secs=\"$(uptime-secs)\">$(uptime)</b></div>\n"
-            . "<div class=\"st\"><span>التحميل</span><b dir=\"ltr\" data-bytes=\"$(bytes-out)\">$(bytes-out-nice)</b></div>\n"
-            . "</div>\n"
-            . "<a class=\"go\" href=\"$(link-logout)?erase-cookie=on\">تسجيل الخروج</a>\n"
-            . "</section>\n" . self::whatsapp($c) . ($c['ads'] ? "<div id=\"sn-ads\"></div>\n" : '') . "</main>\n"
-            . self::mtScript(['username', 'mac']) . self::sdkTags($c) . self::numbersJs() . self::statusJs() . "</body>\n</html>\n";
-    }
-
-    /** أرقام MikroTik (ثوانٍ وبايتات) بصيغة عربية مقروءة */
-    private static function numbersJs(): string
-    {
-        return "<script>\n(function(){\n"
-            . "if(!window.SNHotspot){return;}\n"
-            . "var all=document.getElementsByTagName('b');\n"
-            . "for(var i=0;i<all.length;i++){var s=all[i].getAttribute('data-secs'),y=all[i].getAttribute('data-bytes');\n"
-            . "if(s&&/^\\d+$/.test(s)){all[i].textContent=SNHotspot.formatDuration(+s);all[i].removeAttribute('dir');}\n"
-            . "if(y&&/^\\d+$/.test(y)){all[i].textContent=SNHotspot.formatBytes(+y);}}\n"
-            . "})();\n</script>\n";
-    }
-
-    private static function logoutPage(array $c): string
-    {
-        return self::head($c, $c['name']) . '<section class="card">' . "\n" . self::brand($c)
-            . "<div class=\"ok bye\" aria-hidden=\"true\"><svg viewBox=\"0 0 52 52\" width=\"64\" height=\"64\"><circle cx=\"26\" cy=\"26\" r=\"24\"/><path d=\"M21 18l-8 8 8 8M13 26h19\"/></svg></div>\n"
-            . "<h2 class=\"title\">تم تسجيل الخروج</h2>\n"
-            . "<div class=\"stats\">\n"
-            . "<div class=\"st\"><span>مدة الجلسة</span><b dir=\"ltr\" data-secs=\"$(uptime-secs)\">$(uptime)</b></div>\n"
-            . "<div class=\"st\"><span>التحميل</span><b dir=\"ltr\" data-bytes=\"$(bytes-out)\">$(bytes-out-nice)</b></div>\n"
-            . "</div>\n"
-            . "<a class=\"go\" href=\"$(link-login)\">دخول من جديد</a>\n"
-            . "</section>\n</main>\n"
-            . self::sdkTags($c) . self::numbersJs() . "</body>\n</html>\n";
-    }
-
-    private static function errorPage(array $c): string
-    {
-        return self::head($c, $c['name']) . '<section class="card">' . "\n" . self::brand($c)
-            . "<div class=\"ok warn\" aria-hidden=\"true\"><svg viewBox=\"0 0 52 52\" width=\"64\" height=\"64\"><circle cx=\"26\" cy=\"26\" r=\"24\"/><path d=\"M26 15v14M26 36v1\"/></svg></div>\n"
-            . "<h2 class=\"title\">تعذّر الاتصال</h2>\n"
-            . "<p class=\"msg\" id=\"sn-msg\">$(error)</p>\n"
-            . "<a class=\"go\" href=\"$(link-login-only)\">رجوع</a>\n"
-            . "</section>\n" . self::whatsapp($c) . "</main>\n"
-            . self::mtScript(['error']) . "<script>\n" . self::translateJs()
-            . "(function(){var m=document.getElementById('sn-msg');if(window.SN_MT&&SN_MT.error){m.textContent=snTr(SN_MT.error);}})();\n</script>\n</body>\n</html>\n";
-    }
-
     /** rlogin.html وredirect.html كما في صفحات RouterOS الافتراضية (توجيه 302 إلى $(link-redirect)) */
     private static function redirectPage(string $status): string
     {
@@ -645,179 +509,6 @@ final class HotspotPage
     // ---------------------------------------------------------------------
     // أنماط القوالب (بلا متغيرات CSS ولا gap ولا inset: متصفحات أندرويد القديمة)
     // ---------------------------------------------------------------------
-
-    private static function baseCss(): string
-    {
-        return <<<'CSS'
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{margin:0;min-height:100vh;font:15px/1.6 -apple-system,"Segoe UI",Tahoma,"Noto Sans Arabic","Geeza Pro",Arial,sans-serif;direction:rtl;text-align:right;color:#1e2638;background:#f4f6fb}
-main,section,header,footer{display:block}
-[hidden]{display:none!important}
-.bg{position:fixed;top:0;right:0;bottom:0;left:0;z-index:0;overflow:hidden;pointer-events:none}
-.bg i{position:absolute;display:block;border-radius:50%}
-.wrap{position:relative;z-index:1;max-width:420px;margin:0 auto;padding:34px 18px 26px}
-.card{position:relative;background:#fff;border-radius:26px;padding:30px 22px 22px;box-shadow:0 26px 60px -26px {CA},0 2px 10px rgba(15,23,42,.05);-webkit-animation:snIn .55s cubic-bezier(.2,.8,.2,1) both;animation:snIn .55s cubic-bezier(.2,.8,.2,1) both}
-.brand{text-align:center;margin:0 0 22px}
-.logo{display:block;width:80px;height:80px;margin:0 auto 12px;border-radius:24px;background:#fff;box-shadow:0 12px 28px -12px {CA}}
-.mark{display:block;width:76px;height:76px;margin:0 auto 12px;border-radius:24px;background:{C};background:-webkit-linear-gradient(top left,{C},{CD});background:linear-gradient(135deg,{C},{CD});color:{CT};font-size:34px;font-weight:800;line-height:76px;text-align:center;box-shadow:0 14px 30px -12px {CG}}
-h1{margin:0;font-size:22px;line-height:1.35;font-weight:800;color:#121a2e}
-h2{margin:0;font-weight:800}
-.sub{margin:4px 0 0;font-size:13px;color:#6b7489}
-.field{display:block;margin:0 0 12px}
-.lbl{display:block;margin:0 0 7px;font-size:13px;font-weight:700;color:#4a5469}
-.in{display:block;width:100%;height:56px;padding:0 16px;border:1.5px solid #e2e6ef;border-radius:16px;background:#f8fafc;font:inherit;font-size:21px;font-weight:800;letter-spacing:2px;text-align:center;color:#121a2e;-webkit-appearance:none;appearance:none;-webkit-transition:border-color .2s,box-shadow .2s,background-color .2s;transition:border-color .2s,box-shadow .2s,background-color .2s}
-.in:focus{outline:0;border-color:{C};background:#fff;box-shadow:0 0 0 4px {CF}}
-.in::-webkit-input-placeholder{color:#b8c0ce;letter-spacing:5px}
-.in::placeholder{color:#b8c0ce;letter-spacing:5px}
-#sn-pass{font-size:18px;letter-spacing:1px}
-.go{position:relative;display:block;width:100%;height:56px;margin:16px 0 0;padding:0 48px;border:0;border-radius:16px;background:{C};background:-webkit-linear-gradient(top left,{C},{CD});background:linear-gradient(135deg,{C},{CD});color:{CT};font:inherit;font-size:17px;font-weight:800;line-height:56px;text-align:center;text-decoration:none;cursor:pointer;box-shadow:0 16px 30px -14px {CG};-webkit-transition:-webkit-transform .15s,opacity .2s;transition:transform .15s,opacity .2s}
-.go:active{-webkit-transform:scale(.98);transform:scale(.98)}
-.go:focus{outline:0;box-shadow:0 0 0 4px {CF},0 16px 30px -14px {CG}}
-.go .spin{position:absolute;top:50%;left:18px;width:20px;height:20px;margin-top:-10px;border:2.5px solid currentColor;border-top-color:transparent;border-radius:50%;opacity:0;-webkit-transition:opacity .2s;transition:opacity .2s}
-.go.sn-busy{opacity:.9;cursor:progress}
-.go.sn-busy .spin{opacity:1;-webkit-animation:snSpin .7s linear infinite;animation:snSpin .7s linear infinite}
-.err{margin:12px 0 0;padding:11px 14px;border-radius:14px;background:#fef3f2;border:1px solid #fecdca;color:#b42318;font-size:14px;font-weight:700;line-height:1.6;text-align:center;-webkit-animation:snShake .4s ease;animation:snShake .4s ease}
-.alt{display:block;margin:14px auto 0;font-size:13.5px;font-weight:700;color:{C};text-align:center;text-decoration:none}
-.wa{display:block;margin:14px 0 0;height:50px;line-height:50px;border-radius:15px;text-align:center;text-decoration:none;font-weight:800;color:#0b6b3a;background:#eafaf0;border:1px solid #c9eed8}
-.wa svg{vertical-align:middle;margin-left:8px}
-.prices{margin:18px 0 0;-webkit-animation:snIn .6s .1s cubic-bezier(.2,.8,.2,1) both;animation:snIn .6s .1s cubic-bezier(.2,.8,.2,1) both}
-.prices h2{margin:0 6px 10px;font-size:15px;color:#121a2e}
-.pc{margin:0 0 10px;padding:13px 16px;border-radius:18px;background:#fff;border-right:4px solid {C};box-shadow:0 10px 26px -18px rgba(15,23,42,.35)}
-.pt{overflow:hidden}
-.pt b{float:right;font-size:15px;color:#121a2e}
-.pp{float:left;padding:1px 10px;border-radius:999px;background:{CS};color:{CD};font-weight:800;font-size:14px}
-.pm{clear:both;margin-top:4px;font-size:12.5px;color:#6b7489}
-#sn-ads{margin:16px 0 0}
-.foot{margin:18px 0 0;text-align:center;font-size:11.5px;color:#8a93a6;direction:ltr;opacity:.85}
-.ok{width:72px;height:72px;margin:0 auto 10px;text-align:center}
-.ok svg{display:block;margin:4px auto;fill:none;stroke:{C};stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
-.ok circle{stroke:{CL2};stroke-width:3}
-.ok path{stroke-dasharray:48;stroke-dashoffset:48;-webkit-animation:snDraw .6s .25s ease forwards;animation:snDraw .6s .25s ease forwards}
-.warn svg{stroke:#d92d20}
-.warn circle{stroke:#fecdca}
-.title{text-align:center;font-size:20px;color:#121a2e;margin:0 0 14px}
-.msg{margin:0 0 6px;text-align:center;color:#4a5469;font-weight:600}
-.badge{display:table;margin:0 auto 8px;padding:4px 14px;border-radius:999px;background:#ecfdf3;color:#067647;font-size:13px;font-weight:800}
-.badge i{display:inline-block;width:8px;height:8px;margin-left:7px;border-radius:50%;background:#12b76a;vertical-align:middle;-webkit-animation:snPulse 1.8s ease-in-out infinite;animation:snPulse 1.8s ease-in-out infinite}
-.who{text-align:center;font-size:19px;font-weight:800;letter-spacing:1px;color:#121a2e}
-.plan{margin:2px 0 0;text-align:center;font-size:13px;color:#6b7489}
-.stats{margin:16px -5px 0;overflow:hidden}
-.st{float:right;width:50%;padding:0 5px 10px}
-.st span{display:block;padding:12px 12px 0;border-radius:16px 16px 0 0;background:#f6f8fc;font-size:12px;font-weight:700;color:#6b7489}
-.st b{display:block;padding:2px 12px 12px;border-radius:0 0 16px 16px;background:#f6f8fc;font-size:17px;font-weight:800;color:#121a2e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bar{height:4px;margin:16px 0 0;border-radius:4px;background:{CS};overflow:hidden}
-.bar i{display:block;height:4px;background:{C};-webkit-transform-origin:100% 50%;transform-origin:100% 50%;-webkit-animation:snBar 5s linear both;animation:snBar 5s linear both}
-@-webkit-keyframes snIn{from{opacity:0;-webkit-transform:translateY(12px)}to{opacity:1;-webkit-transform:none}}
-@keyframes snIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-@-webkit-keyframes snSpin{to{-webkit-transform:rotate(360deg)}}
-@keyframes snSpin{to{transform:rotate(360deg)}}
-@-webkit-keyframes snShake{20%,60%{-webkit-transform:translateX(-5px)}40%,80%{-webkit-transform:translateX(5px)}}
-@keyframes snShake{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
-@-webkit-keyframes snDraw{to{stroke-dashoffset:0}}
-@keyframes snDraw{to{stroke-dashoffset:0}}
-@-webkit-keyframes snPulse{50%{opacity:.35}}
-@keyframes snPulse{50%{opacity:.35}}
-@-webkit-keyframes snBar{from{-webkit-transform:scaleX(0)}to{-webkit-transform:scaleX(1)}}
-@keyframes snBar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-@-webkit-keyframes snFloat{50%{-webkit-transform:translate(18px,-22px) scale(1.06)}}
-@keyframes snFloat{50%{transform:translate(18px,-22px) scale(1.06)}}
-@media (min-height:720px){.wrap{padding-top:52px}}
-@media (prefers-reduced-motion:reduce){*,*:before,*:after{-webkit-animation:none!important;animation:none!important;-webkit-transition:none!important;transition:none!important}.ok path{stroke-dashoffset:0}}
-CSS;
-    }
-
-    private static function templateCss(string $t, ?string $bgUrl): string
-    {
-        switch ($t) {
-            case 'photo':
-                $img = $bgUrl ? 'url("' . str_replace(['"', '\\', "\n", '$'], ['%22', '%5C', '', '%24'], $bgUrl) . '") center/cover no-repeat,' : '';
-                return <<<CSS
-body{background:#151a2c}
-.bg{background:{$img}#151a2c;background:{$img}-webkit-radial-gradient(20% 10%,circle,{C} 0%,transparent 55%),-webkit-radial-gradient(85% 35%,circle,{C2} 0%,transparent 50%),-webkit-linear-gradient(top,{CD},#0f1422);background:{$img}radial-gradient(circle at 20% 10%,{C} 0%,transparent 55%),radial-gradient(circle at 85% 35%,{C2} 0%,transparent 50%),linear-gradient(180deg,{CD},#0f1422)}
-.bg:after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;background:-webkit-linear-gradient(top,rgba(8,11,24,.18),rgba(8,11,24,.62));background:linear-gradient(180deg,rgba(8,11,24,.18),rgba(8,11,24,.62))}
-.card{background:rgba(255,255,255,.96);box-shadow:0 30px 70px -24px rgba(0,0,0,.55)}
-.prices h2{color:#fff}
-.foot{color:rgba(255,255,255,.75)}
-CSS;
-            case 'glass':
-                return <<<'CSS'
-body{color:#fff;background:{CD}}
-.bg{background:{C};background:-webkit-linear-gradient(top left,{CD} 0%,{C} 48%,{C2} 100%);background:linear-gradient(135deg,{CD} 0%,{C} 48%,{C2} 100%)}
-.bg .b1{width:300px;height:300px;top:-80px;right:-90px;background:rgba(255,255,255,.22);-webkit-animation:snFloat 14s ease-in-out infinite;animation:snFloat 14s ease-in-out infinite}
-.bg .b2{width:240px;height:240px;bottom:-60px;left:-70px;background:{C2};opacity:.65;-webkit-animation:snFloat 18s ease-in-out infinite reverse;animation:snFloat 18s ease-in-out infinite reverse}
-.bg .b3{width:160px;height:160px;top:42%;left:58%;background:rgba(255,255,255,.12);-webkit-animation:snFloat 11s ease-in-out infinite;animation:snFloat 11s ease-in-out infinite}
-.card{background:rgba(15,23,42,.28);border:1px solid rgba(255,255,255,.3);box-shadow:0 30px 70px -24px rgba(0,0,0,.45)}
-@supports ((-webkit-backdrop-filter:blur(2px)) or (backdrop-filter:blur(2px))){.card{background:rgba(255,255,255,.14);-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%)}}
-h1,.title,.who,.pt b,.prices h2{color:#fff}
-.sub,.lbl,.msg,.plan,.pm,.foot{color:rgba(255,255,255,.82)}
-.logo{box-shadow:0 12px 28px -12px rgba(0,0,0,.4)}
-.mark{background:rgba(255,255,255,.95);color:{CD};box-shadow:0 14px 30px -12px rgba(0,0,0,.35)}
-.in{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.38);color:#fff}
-.in:focus{background:rgba(255,255,255,.2);border-color:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.22)}
-.in::-webkit-input-placeholder{color:rgba(255,255,255,.6)}
-.in::placeholder{color:rgba(255,255,255,.6)}
-.go{background:#fff;color:{CD};box-shadow:0 16px 30px -14px rgba(0,0,0,.4)}
-.go:focus{box-shadow:0 0 0 4px rgba(255,255,255,.35)}
-.alt{color:#fff}
-.wa{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.34);color:#fff}
-.pc{background:rgba(255,255,255,.14);border-right-color:#fff;box-shadow:none}
-.pp{background:rgba(255,255,255,.92);color:{CD}}
-.st span,.st b{background:rgba(255,255,255,.13);color:#fff}
-.st span{color:rgba(255,255,255,.8)}
-.ok svg{stroke:#fff}
-.ok circle{stroke:rgba(255,255,255,.35)}
-.badge{background:rgba(255,255,255,.92)}
-.bar{background:rgba(255,255,255,.22)}
-.bar i{background:#fff}
-CSS;
-            case 'dark':
-                return <<<'CSS'
-body{background:#070b16;color:#e7ebf5}
-.bg{background:#070b16;background:-webkit-radial-gradient(50% -8%,circle,{CG} 0%,rgba(7,11,22,0) 58%),#070b16;background:radial-gradient(circle at 50% -8%,{CG} 0%,rgba(7,11,22,0) 58%),#070b16}
-.card{background:#0f1628;border:1px solid rgba(255,255,255,.07);box-shadow:0 34px 80px -34px {CG}}
-.card:before{content:"";position:absolute;top:0;right:28px;left:28px;height:2px;background:-webkit-linear-gradient(left,rgba(0,0,0,0),{C},rgba(0,0,0,0));background:linear-gradient(90deg,rgba(0,0,0,0),{C},rgba(0,0,0,0))}
-h1,.title,.who,.pt b,.prices h2{color:#fff}
-.sub,.lbl,.plan,.pm,.msg{color:#9aa6c2}
-.foot{color:#66728d}
-.logo{background:#0f1628;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 14px 30px -14px {CG}}
-.in{background:#0a1020;border-color:#1f2a44;color:#fff}
-.in:focus{background:#0a1020;border-color:{C};box-shadow:0 0 0 4px {CA}}
-.in::-webkit-input-placeholder{color:#3c4a6b}
-.in::placeholder{color:#3c4a6b}
-.go{box-shadow:0 14px 34px -10px {CG}}
-.alt{color:#c7d0e6}
-.wa{background:rgba(18,183,106,.12);border-color:rgba(18,183,106,.3);color:#5ee39d}
-.pc{background:#0f1628;box-shadow:0 0 0 1px rgba(255,255,255,.06)}
-.pp{background:{CA};color:#fff}
-.st span,.st b{background:#0a1020;color:#fff}
-.st span{color:#9aa6c2}
-.err{background:rgba(217,45,32,.12);border-color:rgba(217,45,32,.4);color:#fda29b}
-.ok circle{stroke:#1f2a44}
-.badge{background:rgba(18,183,106,.14);color:#5ee39d}
-.bar{background:#1f2a44}
-CSS;
-            case 'elegant':
-                return <<<'CSS'
-body{background:#f3f5fa}
-.bg:before{content:"";position:absolute;top:0;right:0;left:0;height:250px;background:{C};background:-webkit-linear-gradient(top left,{C},{CD});background:linear-gradient(160deg,{C},{CD});border-radius:0 0 44px 44px}
-.bg .b1{width:220px;height:220px;top:-90px;left:-60px;background:rgba(255,255,255,.1)}
-.bg .b2{width:120px;height:120px;top:120px;right:-40px;background:rgba(255,255,255,.08)}
-.wrap{padding-top:96px}
-.card{padding-top:58px;border-radius:28px}
-.logo,.mark{position:absolute;top:-42px;left:50%;margin:0 0 0 -42px;width:84px;height:84px;border:4px solid #fff}
-.mark{line-height:76px}
-.brand{margin-bottom:20px}
-CSS;
-            default:
-                return <<<'CSS'
-body{background:{CL}}
-.bg{background:{CL};background:-webkit-linear-gradient(top,{CL2} 0%,{CL} 42%,#f7f8fc 100%);background:linear-gradient(180deg,{CL2} 0%,{CL} 42%,#f7f8fc 100%)}
-.bg .b1{width:340px;height:340px;top:-170px;right:-120px;background:{CS}}
-.bg .b2{width:220px;height:220px;bottom:-110px;left:-80px;background:{CS}}
-CSS;
-        }
-    }
 
     // ---------------------------------------------------------------------
     // معاينة متغيرات MikroTik (قيم تجريبية في اللوحة وشاشة التحديد)

@@ -182,6 +182,13 @@ final class CardController extends Controller
             }
             return $this->ok('تم توليد ' . num($result['count']) . ' كرت تعمل فقط على: ' . $names . '.', '/batches/' . $result['batch_id']);
         }
+        // «كل الأجهزة»: تُرفع الآن إن طُلب إلى كل الأجهزة المفعّلة التي تعمل عليها الباقة
+        if ($request->bool('push_now') && ($all = CardService::routersForCategory((int) $d['category_id']))) {
+            $cardIds = array_map('intval', DB::column('SELECT id FROM cards WHERE batch_id = ? ORDER BY id', [(int) $result['batch_id']]));
+            $job = CardService::pushToRouters($cardIds, $all);
+            flash('success', 'تم توليد ' . num($result['count']) . ' كرت. جارٍ رفعها إلى ' . (count($all) === 1 ? 'جهاز MikroTik' : num(count($all)) . ' أجهزة MikroTik') . ' الآن.');
+            return redirect('/jobs/' . $job);
+        }
         return $this->ok('تم توليد ' . num($result['count']) . ' كرت.', '/batches/' . $result['batch_id']);
     }
 

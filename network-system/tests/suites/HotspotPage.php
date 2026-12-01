@@ -12,9 +12,16 @@ use App\Services\HotspotBundle;
 use App\Services\HotspotPage;
 use App\Services\HotspotPageDeploy;
 use App\Services\HotspotSdk;
+use App\Services\HotspotThemes;
 use Tests\Env;
 use Tests\Es5;
 use Tests\T;
+
+/** صفحات المجلد فقط (بلا الخطوط والصور) */
+function self_pages(array $files): array
+{
+    return array_filter($files, static fn ($n) => str_ends_with((string) $n, '.html'), ARRAY_FILTER_USE_KEY);
+}
 
 $sdkFile = BASE_PATH . '/public/hotspot/sdk/sohaibnet.js';
 
@@ -60,6 +67,15 @@ $addRouter = static function (PDO $pdo, string $name, int $port): array {
     $pdo->prepare("INSERT INTO routers (name, host, api_port, api_ssl, api_username, api_password, router_key, is_active, status, created_at) VALUES (?, '127.0.0.1', ?, 0, 'test', 'x', ?, 1, 'online', NOW())")
         ->execute([$name, $port, $key]);
     return $pdo->query('SELECT * FROM routers WHERE id = ' . (int) $pdo->lastInsertId())->fetch();
+};
+
+/**
+ * المهام المجدولة «حديثة» في قاعدة الشبكة: زيارة اللوحة (بعد تسجيل الدخول) لا تشغّلها احتياطياً في الخلفية،
+ * فلا تلتقط العملية الخلفية التي يدفعها الاختبار بنفسه خطوة خطوة.
+ */
+$cronFresh = static function (PDO $pdo): void {
+    $at = (new DateTimeImmutable('+1 hour', new DateTimeZone('Asia/Gaza')))->format('Y-m-d H:i:s');
+    $pdo->prepare("INSERT INTO settings (`key`, `value`) VALUES ('cron.last_run', ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)")->execute([$at]);
 };
 
 /** تشغيل عملية خلفية عبر صفحتها حتى تنتهي (كما يفعل المتصفح) */
@@ -188,16 +204,22 @@ return [
     },
 
     // ---------------------------------------------------------------- «صفحة جاهزة»
-    'ready page: five templates, escaping of HTML, JavaScript and $( , ES5, size budget' => static function (Env $env): void {
+    'ready page: ten designs, every owner text escaped (HTML, JavaScript, $( ), ES5, fonts on the device, size budget' => static function (Env $env): void {
         $t = $env->tenant('a');
         Tenant::enter(Platform::tenantBySlug($t['slug']));
         try {
-            T::eq(['simple', 'photo', 'glass', 'dark', 'elegant'], array_keys(HotspotPage::TEMPLATES));
+            T::eq(['madix', 'emerald', 'ocean', 'midnight', 'royal', 'sunset', 'glass', 'minimal', 'carbon', 'mint'], array_keys(HotspotPage::TEMPLATES));
+            T::eq(HotspotThemes::labels(), HotspotPage::TEMPLATES, 'labels match the designs');
             $evil = 'شبكة <script>alert(1)</script> "\' $(ip) $(if error)x$(endif) </script><b>';
+            $base = ['name' => $evil, 'tagline' => $evil, 'ticker' => $evil, 'footer' => $evil, 'color' => '', 'font' => '', 'whatsapp' => '970599000111', 'phone' => '0594509940',
+                'show_prices' => true, 'show_ads' => true, 'logo' => '', 'logo_plain' => false, 'bg' => '', 'pay_on' => true, 'pay_label' => $evil, 'pay_link' => 'https://example.com/pay?a=1&b=2', 'pay_icon' => '',
+                'cards' => ['7' => ['on' => true, 'badge' => $evil, 'desc' => $evil], '8' => ['on' => false, 'badge' => '', 'desc' => '']]];
             foreach (array_keys(HotspotPage::TEMPLATES) as $tpl) {
-                $files = HotspotPage::readyFiles(['template' => $tpl, 'name' => $evil, 'color' => '#7c3aed', 'whatsapp' => '970599000111', 'show_prices' => true, 'show_ads' => true, 'logo' => '', 'bg' => '']);
-                T::eq(HotspotPage::READY_PAGES, array_keys($files), $tpl . ': pages');
-                foreach ($files as $n => $html) {
+                $files = HotspotPage::readyFiles(['template' => $tpl] + $base);
+                T::eq(HotspotPage::READY_PAGES, array_slice(array_keys($files), 0, 7), $tpl . ': pages first');
+                $font = HotspotThemes::fontKey('', $tpl);
+                T::eq(array_keys(HotspotThemes::fontFiles($font)), array_values(array_filter(array_keys($files), static fn ($n) => str_starts_with($n, 'fonts/'))), $tpl . ': the design font shipped (' . $font . ')');
+                foreach (self_pages($files) as $n => $html) {
                     // لا «$(» إلا متغيرات MikroTik التي يكتبها القالب نفسه
                     preg_match_all('/\$\(([^)\s]+)/', $html, $m);
                     T::eq([], array_values(array_diff(array_unique($m[1]), array_merge(HotspotPage::SERVLET_VARS, ['if', 'elif', 'else', 'endif']))), $tpl . '/' . $n . ': only MikroTik variables');
@@ -206,34 +228,64 @@ return [
                     foreach (Es5::inlineScripts($html) as $js) {
                         T::eq([], Es5::problems($js), $tpl . '/' . $n . ': inline script is ES5');
                     }
+                    // لا ملفات خارجية: الخط والصور من مجلد الصفحة؛ الروابط الخارجية واتساب وزر الدفع فقط
+                    T::ok(preg_match('/(src|href)="https?:\/\/(?!wa\.me\/|example\.com\/pay)|@import|<link\b/i', $html) === 0, $tpl . '/' . $n . ': no external files');
+                    if (!in_array($n, ['rlogin.html', 'redirect.html'], true)) {
+                        T::contains('dir="rtl"', $html, $tpl . '/' . $n . ': RTL');
+                    }
                 }
-                T::contains('&#36;(ip)', $files['login.html'], $tpl . ': $ written as &#36;');
-                T::contains('href="https://wa.me/970599000111"', $files['login.html'], $tpl . ': WhatsApp link');
-                T::contains('id="sn-ads"', $files['login.html'], $tpl . ': ads place');
-                T::contains('id="sn-pass"', $files['login.html'], $tpl . ': password field');
-                T::notContains('لدي كلمة مرور', $files['login.html'], $tpl . ': password field always shown');
-                T::notContains(' hidden><span class="lbl">كلمة المرور', $files['login.html'], $tpl . ': password field not hidden');
-                T::contains('<script src="' . HotspotSdk::sdkName() . '">', $files['login.html'], $tpl . ': network-named library');
-                T::contains("SNHotspot.auto({form:'#sn-form'", $files['login.html'], $tpl . ': auto mode asked by the page');
-                // لا ملفات خارجية: لا http(s) في src أو link أو @import أو url()
-                foreach ($files as $n => $html) {
-                    T::ok(preg_match('/(src|href)="https?:\/\/(?!wa\.me\/)|@import|<link\b/i', $html) === 0, $tpl . '/' . $n . ': no external files');
+                $login = $files['login.html'];
+                T::contains('&#36;(ip)', $login, $tpl . ': $ written as &#36;');
+                foreach (['id="sn-form"', 'id="sn-code"', 'id="sn-pass"', 'id="sn-go"', 'id="sn-error"', 'id="sn-ads"', 'id="sn-cards"', 'id="sn-nav"', 'action="$(link-login-only)"'] as $needle) {
+                    T::contains($needle, $login, $tpl . ': ' . $needle);
                 }
+                T::contains('href="https://wa.me/970599000111"', $login, $tpl . ': WhatsApp link');
+                T::contains('href="tel:0594509940"', $login, $tpl . ': phone link');
+                T::contains('<a class="pay" href="https://example.com/pay?a=1&amp;b=2"><span>شبكة &lt;script&gt;', $login, $tpl . ': pay button with its escaped label');
+                T::contains('<script src="' . HotspotSdk::sdkName() . '">', $login, $tpl . ': network-named library');
+                T::contains("SNHotspot.auto({form:'#sn-form'", $login, $tpl . ': auto mode asked by the page');
+                T::contains('src:url("fonts/', $login, $tpl . ': font from the page folder');
+                T::notContains('</script> "', strstr($login, 'var SN_CARDS=') ?: '', $tpl . ': card texts cannot close the script');
+                T::contains('"8":{"h":1}', $login, $tpl . ': hidden card marked');
+                T::contains('http-equiv="refresh"', $files['alogin.html'], $tpl . ': after login: redirect kept on the device');
+                T::contains('id="sn-msg"', $files['error.html'], $tpl . ': error message place');
                 $sz = HotspotPage::sizes($files);
-                T::ok($sz['login'] < HotspotPage::LOGIN_BUDGET, $tpl . ': login.html ' . $sz['login'] . ' < 30KB');
-                T::ok($sz['folder'] < HotspotPage::FOLDER_BUDGET, $tpl . ': folder ' . $sz['folder'] . ' < 120KB');
-                T::contains('dir="rtl"', $files['login.html'], $tpl . ': RTL');
+                T::ok($sz['login'] < HotspotPage::LOGIN_BUDGET, $tpl . ': login.html ' . $sz['login'] . ' < ' . HotspotPage::LOGIN_BUDGET);
+                T::ok($sz['folder'] < HotspotPage::FOLDER_BUDGET, $tpl . ': folder ' . $sz['folder'] . ' < ' . HotspotPage::FOLDER_BUDGET);
             }
+            // الخط: خط الجهاز بلا ملفات، وكل خط مختار بملفاته الأربعة
+            $sys = HotspotPage::readyFiles(['template' => 'emerald', 'font' => 'system'] + $base);
+            T::ok(!preg_grep('#^fonts/#', array_keys($sys)) && !str_contains($sys['login.html'], '@font-face'), 'device font: no font files');
+            foreach (array_keys(HotspotThemes::FONTS) as $fk) {
+                if ($fk !== 'system') {
+                    T::eq(4, count(HotspotThemes::fontFiles($fk)), 'font ' . $fk . ': Arabic and Latin, 400 and 700');
+                }
+            }
+            // القوالب السابقة إلى أقرب تصميم، وزر الدفع بروابط آمنة فقط
+            T::eq(['minimal', 'ocean', 'glass', 'midnight', 'madix', 'madix'], array_map([HotspotThemes::class, 'key'], ['simple', 'photo', 'glass', 'dark', 'elegant', 'nope']));
+            foreach (['https://pay.example/x' => true, 'http://pay.example' => true, 'tel:+970599000111' => true, 'javascript:alert(1)' => false, 'data:text/html,x' => false, 'https://x/$(ip)' => false, 'https://a b' => false, '' => false] as $link => $okay) {
+                T::eq($okay, HotspotThemes::safeLink($link), 'pay link ' . $link);
+            }
+            $noPay = HotspotPage::readyFiles(['template' => 'royal', 'pay_link' => 'javascript:alert(1)'] + $base);
+            T::notContains('class="pay"', $noPay['login.html'], 'unsafe pay link: no button');
+            // الشعار بخلفية شفافة، وأيقونة زر الدفع مع الصفحة
+            $withLogo = HotspotPage::readyFiles(['template' => 'mint', 'logo_plain' => true] + $base, ['logo.png', 'PNG'], null, ['pay.png', 'ICON']);
+            T::ok(isset($withLogo['logo.png'], $withLogo['pay.png']), 'logo and pay icon shipped with the page');
+            T::contains('<span class="logo plain"><img src="logo.png"', $withLogo['login.html'], 'logo without its frame');
+            T::contains('<img src="pay.png"', $withLogo['login.html'], 'pay icon on the button');
+            // البطاقات معطّلة: لا شريط سفلي ولا قسم بطاقات
+            $noCards = HotspotPage::readyFiles(['template' => 'ocean', 'show_prices' => false] + $base);
+            T::ok(!str_contains($noCards['login.html'], 'id="sn-nav"') && !str_contains($noCards['login.html'], 'id="sn-cards"'), 'cards off: no bottom bar, no cards section');
             // JavaScript: نص صاحب الشبكة داخل <script> بلا كسر ولا $
             $j = HotspotPage::js("</script> $(x) '");
             T::ok(!str_contains($j, '</') && !str_contains($j, '$') && !str_contains(substr($j, 1, -1), "'") && !str_contains(substr($j, 1, -1), '"'), 'JavaScript escaping: no </, $, quotes');
             T::eq("</script> $(x) '", json_decode($j), 'JavaScript value round-trips');
             T::eq('&lt;b&gt; &#36;(x) &quot;&#039;', HotspotPage::h('<b> $(x) "\''));
-            // الشعار في المجلد (خارج ميزانية login.html) والمجموع ضمن 120KB
+            // الشعار في المجلد (خارج ميزانية login.html) والمجموع ضمن حد المجلد مع أثقل خط وأكبر شعار وأيقونة
             $logo = ['logo.png', str_repeat('x', HotspotPage::LOGO_MAX)];
-            $files = HotspotPage::readyFiles(['template' => 'glass', 'name' => 'x', 'color' => '#0e7490', 'whatsapp' => '', 'show_prices' => true, 'show_ads' => true, 'logo' => '', 'bg' => ''], $logo);
+            $files = HotspotPage::readyFiles(['template' => 'midnight', 'name' => 'x', 'color' => '#0e7490', 'font' => 'ibm-plex', 'whatsapp' => '', 'show_prices' => true, 'show_ads' => true, 'logo' => '', 'bg' => ''], $logo, null, ['pay.png', str_repeat('y', HotspotPage::ICON_MAX)]);
             T::ok(isset($files['logo.png']) && str_contains($files['login.html'], 'src="logo.png"'), 'logo shipped with the page');
-            T::ok(HotspotPage::sizes($files)['folder'] < HotspotPage::FOLDER_BUDGET, 'folder with the largest logo < 120KB');
+            T::ok(HotspotPage::sizes($files)['folder'] < HotspotPage::FOLDER_BUDGET, 'folder with the heaviest font, largest logo and icon < ' . HotspotPage::FOLDER_BUDGET);
             // المعاينة: متغيرات MikroTik بقيم تجريبية والشروط
             $r = HotspotPage::servlet('a$(mac)b$(if error)E=$(error)$(else)none$(endif)c$(link-orig-esc)', HotspotPage::sampleVars(['error' => '']));
             T::eq('a02:AA:BB:CC:DD:01bnonechttp%3A%2F%2Fexample.com%2F', $r, 'servlet preview');
@@ -250,28 +302,41 @@ return [
         T::status(302, $bad);
         T::eq(0, (int) $env->db($t['db'])->query("SELECT COUNT(*) FROM hotspot_pages WHERE mode = 'ready'")->fetchColumn(), '$( in the name is refused');
         $h->get($t['path'] . '/hotspot/page');
-        $ok = $h->post($t['path'] . '/hotspot/page/ready', ['template' => 'dark', 'name' => 'شبكة جالاكسي', 'color' => '#be123c', 'whatsapp' => '٠٥٩٩١٢٣٤٥٦', 'show_prices' => '1', 'show_ads' => '1']);
+        foreach ([['footer' => 'نص $(ip)'], ['pay_on' => '1', 'pay_link' => 'javascript:alert(1)'], ['cards' => ['3' => ['on' => '1', 'badge' => '$(mac)', 'desc' => '']]], ['phone' => 'abc']] as $wrong) {
+            $h->get($t['path'] . '/hotspot/page');
+            $h->post($t['path'] . '/hotspot/page/ready', ['template' => 'royal', 'name' => 'شبكة'] + $wrong);
+            T::eq(0, (int) $env->db($t['db'])->query("SELECT COUNT(*) FROM hotspot_pages WHERE mode = 'ready'")->fetchColumn(), 'refused: ' . json_encode($wrong, JSON_UNESCAPED_UNICODE));
+        }
+        $h->get($t['path'] . '/hotspot/page');
+        $ok = $h->post($t['path'] . '/hotspot/page/ready', ['template' => 'midnight', 'name' => 'شبكة جالاكسي', 'tagline' => 'إنترنت أسرع', 'color' => '#be123c', 'font' => 'cairo', 'whatsapp' => '٠٥٩٩١٢٣٤٥٦',
+            'phone' => '٠٥٩٤٥٠٩٩٤٠', 'footer' => 'نص التذييل', 'ticker' => 'أهلاً', 'logo_plain' => '1', 'pay_on' => '1', 'pay_label' => 'ادفع', 'pay_link' => 'https://pay.example/x',
+            'cards' => ['3' => ['on' => '1', 'badge' => 'الأكثر طلباً', 'desc' => 'وصف'], '4' => ['badge' => '']], 'show_prices' => '1', 'show_ads' => '1']);
         T::status(302, $ok);
         $row = $env->db($t['db'])->query("SELECT * FROM hotspot_pages WHERE mode = 'ready'")->fetch();
-        T::eq('dark', $row['template']);
+        T::eq('midnight', $row['template']);
         $s = json_decode($row['settings'], true);
         T::eq(['شبكة جالاكسي', '#be123c', '0599123456', true, true], [$s['name'], $s['color'], $s['whatsapp'], $s['show_prices'], $s['show_ads']]);
+        T::eq(['إنترنت أسرع', 'cairo', '0594509940', 'نص التذييل', 'أهلاً', true, true, 'ادفع', 'https://pay.example/x'], [$s['tagline'], $s['font'], $s['phone'], $s['footer'], $s['ticker'], $s['logo_plain'], $s['pay_on'], $s['pay_label'], $s['pay_link']], 'new settings saved');
+        T::eq(['3' => ['on' => true, 'badge' => 'الأكثر طلباً', 'desc' => 'وصف'], '4' => ['on' => false, 'badge' => '', 'desc' => '']], $s['cards'], 'cards: shown, badge, description; unchecked hidden');
+        $h->get($t['path'] . '/hotspot/page');
+        $h->post($t['path'] . '/hotspot/page/ready', ['template' => 'midnight', 'name' => 'شبكة جالاكسي', 'color' => 'auto']);
+        T::eq('', json_decode((string) $env->db($t['db'])->query("SELECT settings FROM hotspot_pages WHERE mode = 'ready'")->fetchColumn(), true)['color'], 'colour «auto»: the design colour');
         T::ok((int) $env->db($t['db'])->query("SELECT COUNT(*) FROM audit_log WHERE action = 'hotspot.page.save'")->fetchColumn() >= 1, 'audit on save');
         // المعاينة الحية: JSON بصفحة كاملة وأحجام
         $h->get($t['path'] . '/hotspot/page');
-        $p = $h->request('POST', $t['path'] . '/hotspot/page/preview', http_build_query(['_token' => $h->csrf, 'template' => 'elegant', 'name' => 'معاينة', 'color' => '#0f766e', 'show_prices' => '1', 'page' => 'status']), ['Content-Type' => 'application/x-www-form-urlencoded', 'Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest']);
+        $p = $h->request('POST', $t['path'] . '/hotspot/page/preview', http_build_query(['_token' => $h->csrf, 'template' => 'sunset', 'name' => 'معاينة', 'color' => '#0f766e', 'show_prices' => '1', 'page' => 'status']), ['Content-Type' => 'application/x-www-form-urlencoded', 'Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest']);
         T::status(200, $p);
         T::ok(($p['json']['ok'] ?? false) && str_contains($p['json']['html'], 'معاينة') && str_contains($p['json']['html'], 'متصل'), 'status page preview');
         T::notContains('$(', $p['json']['html'], 'preview has MikroTik values filled');
         T::notContains('<script src=', $p['json']['html'], 'preview loads nothing from outside the frame');
         T::ok($p['json']['sizes']['login'] < $p['json']['budget']['login'], 'sizes reported');
-        T::eq('dark', $env->db($t['db'])->query("SELECT template FROM hotspot_pages WHERE mode = 'ready'")->fetchColumn(), 'preview saves nothing');
+        T::eq('midnight', $env->db($t['db'])->query("SELECT template FROM hotspot_pages WHERE mode = 'ready'")->fetchColumn(), 'preview saves nothing');
         // الصلاحيات: موظف بلا hotspot.manage لا يصل
         $env->employee('a', 'nopage', 'NoPage12345', ['hotspot.log']);
         $emp = $env->owner('a', ['nopage', 'NoPage12345']);
         T::status([403, 302], $emp->get($t['path'] . '/hotspot/page'), 'no hotspot.manage');
-        T::status([403, 302, 419], $emp->post($t['path'] . '/hotspot/page/ready', ['template' => 'simple', 'name' => 'x']), 'save without permission');
-        T::eq('dark', $env->db($t['db'])->query("SELECT template FROM hotspot_pages WHERE mode = 'ready'")->fetchColumn(), 'nothing changed by the employee');
+        T::status([403, 302, 419], $emp->post($t['path'] . '/hotspot/page/ready', ['template' => 'minimal', 'name' => 'x']), 'save without permission');
+        T::eq('midnight', $env->db($t['db'])->query("SELECT template FROM hotspot_pages WHERE mode = 'ready'")->fetchColumn(), 'nothing changed by the employee');
     },
     'migrations 24 and 25 add the hotspot page tables and columns only, twice safely' => static function (Env $env): void {
         $t = $env->tenant('hpm', 3, 10);
@@ -1109,9 +1174,10 @@ return [
             $stop();
         }
     },
-    'deploy resumes across steps one file at a time; a page changed mid-way fails cleanly and the device keeps its page' => static function (Env $env) use ($fakeRouter, $addRouter, $folder): void {
+    'deploy resumes across steps one file at a time; a page changed mid-way fails cleanly and the device keeps its page' => static function (Env $env) use ($fakeRouter, $addRouter, $folder, $cronFresh): void {
         $t = $env->tenant('hpr', 3, 10);
         $pdo = $env->db($t['db']);
+        $cronFresh($pdo);
         [$port, $read, $write, $stop] = $fakeRouter($env, [
             'servers' => [['.id' => '*1', 'name' => 'hs', 'profile' => 'p1']],
             'profiles' => [['.id' => '*1', 'name' => 'p1', 'html-directory' => 'hotspot', 'html-directory-override' => '']],
@@ -1226,6 +1292,104 @@ return [
             $res = $h->post($t['path'] . '/hotspot/page/custom/read', ['router' => $r['id']], ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest']);
             T::contains('7.13', (string) ($res['json']['message'] ?? ''), 'RouterOS 6 refused with the reason');
             T::eq(count($want), (int) $pdo->query('SELECT COUNT(*) FROM hotspot_page_files')->fetchColumn(), 'nothing changed');
+        } finally {
+            $stop();
+        }
+    },
+
+    // ---------------------------------------------------------------- الكروت على أجهزة MikroTik
+    'cards on MikroTik: the router page pushes every valid card missing from it; generation with «all devices» pushes too' => static function (Env $env) use ($fakeRouter, $addRouter, $runJob, $cronFresh): void {
+        $t = $env->tenant('cpush', 2, 12);
+        $pdo = $env->db($t['db']);
+        $cronFresh($pdo);
+        $pdo->exec('UPDATE routers SET is_active = 0');
+        $pdo->exec('DELETE FROM category_routers');
+        $pdo->exec('DELETE FROM batch_routers');
+        $pdo->exec('DELETE FROM card_routers');
+        $pdo->exec("UPDATE cards SET is_disabled = 0, status = 'new', expires_at = NULL");
+        [$port, $read, $write, $stop] = $fakeRouter($env, ['users' => [], 'user_profiles' => []]);
+        try {
+            $r = $addRouter($pdo, 'cp-ok', $port);
+            $other = (int) $pdo->query('SELECT id FROM routers WHERE id <> ' . (int) $r['id'] . ' ORDER BY id LIMIT 1')->fetchColumn();
+            T::ok($other > 0, 'another (inactive) device exists for the restriction cases');
+            $ids = array_map('intval', $pdo->query('SELECT id FROM cards ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+            T::ok(count($ids) >= 10, 'enough cards');
+            // كروت لا تُرفع: موقوف، منتهٍ، مستنفد، انتهت صلاحيته، دفعته لجهاز آخر، باقته لجهاز آخر
+            $pdo->exec('UPDATE cards SET is_disabled = 1 WHERE id = ' . $ids[0]);
+            $pdo->exec("UPDATE cards SET status = 'expired' WHERE id = " . $ids[1]);
+            $pdo->exec("UPDATE cards SET status = 'depleted' WHERE id = " . $ids[2]);
+            $pdo->exec("UPDATE cards SET status = 'active', expires_at = DATE_SUB(NOW(), INTERVAL 1 DAY) WHERE id = " . $ids[3]);
+            $batch = (int) $pdo->query('SELECT batch_id FROM cards WHERE id = ' . $ids[4])->fetchColumn();
+            $pdo->exec('INSERT INTO batches (name, category_id, source, quantity, created_at) SELECT \'cp-other\', category_id, \'generated\', 1, NOW() FROM cards WHERE id = ' . $ids[4]);
+            $nb = (int) $pdo->lastInsertId();
+            $pdo->exec('UPDATE cards SET batch_id = ' . $nb . ' WHERE id = ' . $ids[4]);
+            $pdo->exec("INSERT INTO batch_routers (batch_id, router_id) VALUES ($nb, $other)");
+            $pdo->exec("INSERT INTO categories (name, price, is_active, created_at) VALUES ('cp-restricted', 1, 1, NOW())");
+            $rc = (int) $pdo->lastInsertId();
+            $pdo->exec("INSERT INTO category_routers (category_id, router_id) VALUES ($rc, $other)");
+            $pdo->exec("UPDATE cards SET category_id = $rc WHERE id = " . $ids[5]);
+            // بيع وتفعيل: يُرفعان
+            $pdo->exec("UPDATE cards SET status = 'sold' WHERE id = " . $ids[6]);
+            $pdo->exec("UPDATE cards SET status = 'active', expires_at = DATE_ADD(NOW(), INTERVAL 1 DAY) WHERE id = " . $ids[7]);
+            $want = array_slice($ids, 6);
+            sort($want);
+
+            $h = $env->owner('cpush');
+            $page = $h->get($t['path'] . '/routers/' . $r['id']);
+            T::status(200, $page);
+            T::contains('رفع الكروت إلى الجهاز (' . count($want) . ')', $page['body'], 'the router page counts the valid cards missing from it');
+            $job = $runJob($h, $t, $h->post($t['path'] . '/routers/' . $r['id'] . '/push-cards'));
+            T::eq('done', $job['status'] ?? null, 'push job finished');
+            T::eq(0, (int) ($job['errors'] ?? -1), 'no errors: ' . implode(' | ', $job['log'] ?? []));
+            $users = $read()['users'];
+            $tags = array_map(static fn ($u) => (int) substr((string) $u['comment'], 4), $users);
+            sort($tags);
+            T::eq($want, $tags, 'exactly the valid cards are on the device (tagged sn:c<id>)');
+            $cards = $pdo->query('SELECT id, username, password FROM cards')->fetchAll(PDO::FETCH_UNIQUE);
+            $profiles = array_column($read()['user_profiles'], 'name');
+            foreach ($users as $u) {
+                $c = $cards[(int) substr((string) $u['comment'], 4)];
+                T::eq([$c['username'], $c['password']], [$u['name'], $u['password']], 'card ' . $c['username'] . ': name and password');
+                T::ok(in_array($u['profile'], $profiles, true), 'card ' . $c['username'] . ': its package speed profile exists on the device (' . $u['profile'] . ')');
+            }
+            T::eq(count($want), (int) $pdo->query("SELECT COUNT(*) FROM card_routers WHERE router_id = " . (int) $r['id'] . " AND state = 'present'")->fetchColumn(), 'the system knows they are on the device');
+            // لا شيء ناقص بعد الرفع: لا زر، والطلب لا ينشئ عملية
+            $page = $h->get($t['path'] . '/routers/' . $r['id']);
+            T::notContains('data-push-cards', $page['body'], 'nothing missing: no push button');
+            $again = $h->post($t['path'] . '/routers/' . $r['id'] . '/push-cards');
+            T::status(302, $again);
+            T::ok(!str_contains((string) $again['location'], '/jobs/'), 'nothing missing: no job');
+            // غير المبيعة لا تُرفع إن كان الإعداد لا يقبلها
+            $pdo->exec("UPDATE cards SET is_disabled = 0 WHERE id = " . $ids[0]);
+            $pdo->exec("INSERT INTO settings (`key`, `value`) VALUES ('hotspot.allow_unsold', '0') ON DUPLICATE KEY UPDATE `value` = '0'");
+            $page = $h->get($t['path'] . '/routers/' . $r['id']);
+            T::notContains('data-push-cards', $page['body'], 'unsold cards not pushed when the setting refuses them');
+            $pdo->exec("UPDATE settings SET `value` = '1' WHERE `key` = 'hotspot.allow_unsold'");
+            $pdo->exec("UPDATE cards SET is_disabled = 1 WHERE id = " . $ids[0]);
+
+            // التوليد مع «كل الأجهزة» ورفعها الآن
+            $cat = (int) $pdo->query('SELECT category_id FROM cards WHERE id = ' . $ids[6])->fetchColumn();
+            $gen = ['category_id' => $cat, 'quantity' => 3, 'username_length' => 8, 'charset' => 'digits', 'password_mode' => 'same', 'router_mode' => 'all'];
+            $h->get($t['path'] . '/cards/generate');
+            $job = $runJob($h, $t, $h->post($t['path'] . '/cards/generate', $gen + ['push_now' => '1']));
+            T::eq(['done', 0], [$job['status'] ?? null, (int) ($job['errors'] ?? -1)], 'generated cards pushed to every device');
+            $newest = array_map('intval', $pdo->query('SELECT id FROM cards ORDER BY id DESC LIMIT 3')->fetchAll(PDO::FETCH_COLUMN));
+            $tags = array_map(static fn ($u) => (int) substr((string) $u['comment'], 4), $read()['users']);
+            T::eq([], array_values(array_diff($newest, $tags)), 'the three new cards are on the device');
+            // بدون الرفع: تُضاف عند أول دخول فقط
+            $h->get($t['path'] . '/cards/generate');
+            $res = $h->post($t['path'] . '/cards/generate', $gen);
+            T::status(302, $res);
+            T::ok(!str_contains((string) $res['location'], '/jobs/'), 'without push: no job');
+            T::eq(count($want) + 3, count($read()['users']), 'without push: nothing new on the device');
+
+            // موظف بلا صلاحية إدارة الكروت
+            $env->employee('cpush', 'cp-viewer', 'Viewer#2026x', ['routers.view']);
+            $emp = $env->http();
+            $emp->get($t['path'] . '/login');
+            $emp->post($t['path'] . '/login', ['username' => 'cp-viewer', 'password' => 'Viewer#2026x']);
+            $emp->get($t['path'] . '/routers/' . $r['id']);
+            T::status([403, 302, 419], $emp->post($t['path'] . '/routers/' . $r['id'] . '/push-cards'), 'push without permission refused');
         } finally {
             $stop();
         }

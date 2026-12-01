@@ -466,7 +466,7 @@ final class PortalService
             'whatsapp' => (string) Settings::get('general.whatsapp', ''),
             'currency' => $currency,
             'categories' => array_map(static fn ($c) => [
-                'name' => $c['name'], 'price' => (float) $c['price'], 'price_text' => money($c['price']),
+                'id' => (int) $c['id'], 'name' => $c['name'], 'price' => (float) $c['price'], 'price_text' => money($c['price']),
                 'time' => Units::describeSeconds($c['time_limit'] !== null ? (int) $c['time_limit'] : null),
                 'validity' => Units::describeSeconds($c['validity'] !== null ? (int) $c['validity'] : null),
                 'data' => Units::describeBytes($c['data_limit'] !== null ? (int) $c['data_limit'] : null),

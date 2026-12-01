@@ -15,6 +15,7 @@ use App\Core\Session;
 use App\Core\View;
 use App\MikroTik\Gateway;
 use App\MikroTik\MikroTikException;
+use App\Services\CardService;
 use App\Services\Geo;
 use App\Services\HotspotSdk;
 use App\Services\JobRunner;
@@ -286,6 +287,7 @@ final class RouterController extends Controller
             );
             $data['stats'] = [
                 'cards_present' => (int) DB::value("SELECT COUNT(*) FROM card_routers WHERE router_id = ? AND state = 'present'", [$id]),
+                'cards_missing' => (int) $router['is_active'] === 1 ? CardService::missingOnRouter($id, true) : 0,
                 'subscribers'   => (int) DB::value('SELECT COUNT(*) FROM subscribers WHERE router_id = ?', [$id]),
                 'sessions_today'=> (int) DB::value('SELECT COUNT(*) FROM sessions WHERE router_id = ? AND started_at >= ?', [$id, date('Y-m-d 00:00:00')]),
                 'pending_tasks' => RouterTasks::pending($id),
@@ -659,6 +661,26 @@ final class RouterController extends Controller
         ProfileManager::forget($id);
         Audit::log('router.update', 'تجديد مفتاح ربط جهاز MikroTik ' . $router['name'], 'router', $id);
         return $this->ok('تم تجديد المفتاح. أعد نشر ملفات الربط على جهاز MikroTik.', '/routers/' . $id, ['tab' => 'setup']);
+    }
+
+    /**
+     * رفع الكروت الصالحة الناقصة إلى هذا الجهاز (تظهر عليه وتعمل حتى لو انقطع اتصاله بالنظام):
+     * غير الموقوفة ولا المنتهية، التي تعمل باقتها ودفعتها على هذا الجهاز.
+     */
+    public function pushCards(Request $request, int $id): Response
+    {
+        $router = $this->findRouter($id);
+        if ((int) $router['is_active'] !== 1) {
+            flash('error', 'الجهاز غير مفعّل.');
+            return redirect('/routers/' . $id);
+        }
+        $ids = CardService::missingOnRouter($id);
+        if (!$ids) {
+            flash('success', 'كل الكروت الصالحة موجودة على ' . $router['name'] . '.');
+            return redirect('/routers/' . $id);
+        }
+        Audit::log('router.push_cards', 'رفع ' . count($ids) . ' كرت إلى ' . $router['name'], 'router', $id);
+        return redirect('/jobs/' . CardService::pushToRouters($ids, [$id]));
     }
 
     /** بدء استيراد المستخدمين من جهاز MikroTik */

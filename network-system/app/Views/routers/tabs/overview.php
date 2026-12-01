@@ -72,12 +72,20 @@ $v->script('vendor/chart.umd.min.js');
         <div class="panel-body">
           <dl class="kv">
             <dt>كروت على جهاز MikroTik</dt><dd><?= num($stats['cards_present']) ?></dd>
+            <?php if ($stats['cards_missing'] > 0): ?><dt>كروت صالحة ليست عليه</dt><dd><?= num($stats['cards_missing']) ?></dd><?php endif; ?>
             <dt>مشتركون مرتبطون</dt><dd><?= num($stats['subscribers']) ?></dd>
             <dt>جلسات اليوم</dt><dd><?= num($stats['sessions_today']) ?></dd>
             <dt>مهام معلّقة</dt><dd><?= $stats['pending_tasks'] > 0 ? '<a href="' . e(url('/routers/' . $router['id'], ['tab' => 'tasks'])) . '">' . num($stats['pending_tasks']) . '</a>' : '0' ?></dd>
             <dt>آخر ظهور</dt><dd><?= e(fmt_dt($router['last_seen_at'])) ?></dd>
             <?php if ($router['site_id'] || $router['lat'] !== null): ?><dt>الموقع</dt><dd><?= $v->partial('location-link', ['kind' => 'router', 'id' => $router['id'], 'siteId' => $router['site_id'], 'siteName' => $router['site_name'], 'lat' => $router['lat'], 'lng' => $router['lng']]) ?></dd><?php endif; ?>
           </dl>
+          <?php if ($stats['cards_missing'] > 0 && can('cards.manage')): ?>
+          <form method="post" action="<?= e(url('/routers/' . $router['id'] . '/push-cards')) ?>" class="mt-3" data-confirm="رفع <?= e(num($stats['cards_missing'])) ?> كرت إلى <?= e($router['name']) ?>؟ تظهر على الجهاز وتعمل حتى لو انقطع اتصاله بالنظام." data-confirm-type="primary">
+            <?= csrf_field() ?>
+            <button class="btn btn-primary btn-sm" data-push-cards><?= icon('cloud-upload') ?>رفع الكروت إلى الجهاز (<?= num($stats['cards_missing']) ?>)</button>
+            <p class="hint mt-1">الكروت غير الموقوفة ولا المنتهية التي تعمل باقتها ودفعتها على هذا الجهاز. بدون الرفع يُضاف الكرت تلقائياً عند أول دخول له من صفحة الهوتسبوت.</p>
+          </form>
+          <?php endif; ?>
         </div>
       </div>
     </div>

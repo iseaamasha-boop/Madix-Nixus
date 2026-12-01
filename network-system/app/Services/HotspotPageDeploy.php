@@ -211,7 +211,8 @@ final class HotspotPageDeploy
             $dir = ($flash ? 'flash/' : '') . self::FOLDER;
             foreach ($ready as $name => $content) {
                 $content = HotspotSdk::withConfig($content, $router);
-                $ops[] = [self::url($router, 'ready-' . $name, $hash), $dir . '/' . $name];
+                // ملفات المجلدات الفرعية (fonts/…): «--» في الرابط بدل «/»
+                $ops[] = [self::url($router, 'ready-' . str_replace('/', '--', $name), $hash), $dir . '/' . $name];
                 $map[$dir . '/' . $name] = [sha1($content), strlen($content)];
             }
             return [
@@ -509,7 +510,7 @@ final class HotspotPageDeploy
     public static function fileFor(array $router, string $file): ?string
     {
         if (str_starts_with($file, 'ready-')) {
-            $content = HotspotPage::savedReadyFiles()[substr($file, 6)] ?? null;
+            $content = HotspotPage::savedReadyFiles()[str_replace('--', '/', substr($file, 6))] ?? null;
             return $content === null ? null : HotspotSdk::withConfig($content, $router);
         }
         if (preg_match('/^b-([a-f0-9]{40})$/', $file, $m)) {

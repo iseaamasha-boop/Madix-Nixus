@@ -171,6 +171,12 @@ async function fakeRouter(ctx, files) {
     }
     const file = files[name] || files[name.replace(/\.html$/, '')];
     if (file === undefined) { await route.fulfill({ status: 404, body: '' }); return; }
+    if (Buffer.isBuffer(file.body)) {
+      // ملفات ثنائية (الخطوط والصور) كما هي
+      const type = { woff2: 'font/woff2', png: 'image/png', jpg: 'image/jpeg' }[name.split('.').pop()] || 'application/octet-stream';
+      await route.fulfill({ status: 200, contentType: type, body: file.body });
+      return;
+    }
     const isHtml = /\.html?$/.test(name) || name === 'login' || name === 'status' || name === 'logout';
     await route.fulfill({ status: 200, contentType: (isHtml ? 'text/html' : 'application/javascript') + '; charset=utf-8', body: isHtml ? servlet(file.body, file.vars) : file.body });
   });
@@ -336,12 +342,16 @@ async function readySuite(browser) {
   await frame().locator('#sn-code').waitFor({ timeout: 10000 });
   ok(await frame().locator('#sn-pass').isVisible(), 'preview: password field shown');
   // تبديل القالب والاسم واللون: المعاينة تتحدث
-  await p.click('.hp-tpl:has(input[value="dark"])');
+  await p.click('.hp-tpl:has(input[value="midnight"])');
   await p.fill('#hp-name', 'شبكة المعاينة');
-  await p.waitForFunction(() => { const f = document.querySelector('[data-hp-frame]'); return f && /شبكة المعاينة/.test(f.getAttribute('srcdoc') || '') && /t-dark/.test(f.getAttribute('srcdoc') || ''); }, null, { timeout: 8000 }).catch(() => {});
+  await p.waitForFunction(() => { const f = document.querySelector('[data-hp-frame]'); return f && /شبكة المعاينة/.test(f.getAttribute('srcdoc') || '') && /t-midnight/.test(f.getAttribute('srcdoc') || ''); }, null, { timeout: 8000 }).catch(() => {});
   const src = await p.$eval('[data-hp-frame]', (f) => f.getAttribute('srcdoc'));
-  ok(/شبكة المعاينة/.test(src) && /class="t-dark"/.test(src), 'preview follows template and name');
-  ok(await frame().locator('.pc').first().waitFor({ timeout: 6000 }).then(() => true).catch(() => false), 'preview shows the network packages');
+  ok(/شبكة المعاينة/.test(src) && /class="t-midnight /.test(src), 'preview follows template and name');
+  // البطاقات في تبويبها من الشريط السفلي
+  await frame().locator('#sn-nav a[data-v="cards"]').click({ timeout: 6000 }).catch(() => {});
+  ok(await frame().locator('.pc').first().waitFor({ timeout: 6000 }).then(() => true).catch(() => false), 'preview shows the network packages in the cards tab');
+  await frame().locator('#sn-nav a[data-v="home"]').click({ timeout: 3000 }).catch(() => {});
+  ok(await frame().locator('#sn-code').isVisible().catch(() => false), 'home tab: the login form again');
   await p.click('[data-hp-pages] [data-page="status"]');
   await p.waitForFunction(() => /متصل/.test((document.querySelector('[data-hp-frame]') || {}).getAttribute('srcdoc') || ''), null, { timeout: 8000 }).catch(() => {});
   ok(/متصل/.test(await p.$eval('[data-hp-frame]', (f) => f.getAttribute('srcdoc'))), 'status page preview');
@@ -352,7 +362,7 @@ async function readySuite(browser) {
   await p.click('[data-hp-pages] [data-page="alogin"]');
   await p.waitForTimeout(6500);
   p.off('framenavigated', onNav);
-  ok(away.length === 0 && /متابعة التصفح/.test(await frame().locator('body').innerText().catch(() => '')), 'page after login stays in the frame after its redirect time ' + away.join(', '));
+  ok(away.length === 0 && /تم الدخول بنجاح/.test(await frame().locator('body').innerText().catch(() => '')), 'page after login stays in the frame after its redirect time ' + away.join(', '));
   // الخطأ في المعاينة: زر الدخول يعرض الرسالة في عنصر الصفحة
   await p.click('[data-hp-pages] [data-page="login"]');
   await p.waitForTimeout(900);
@@ -368,8 +378,18 @@ async function readySuite(browser) {
   const key = sql('SELECT router_key FROM routers WHERE is_active = 1 ORDER BY id LIMIT 1');
   const sdkName = TENANT + '.js';
   const get = async (f) => (await fetchText(BASE + '/' + TENANT + '/hotspot/page/files/' + key + '/' + f)).text;
-  const files = { login: { body: await get('ready-login.html') }, 'status.html': { body: await get('ready-status.html'), vars: { username: sql("SELECT username FROM cards WHERE status = 'active' ORDER BY id LIMIT 1") } },
+  // صفحة الحالة بكرت نشط ومن جهازه نفسه (النظام لا يعرض رصيد الكرت لجهاز آخر)
+  const active = sql("SELECT CONCAT(username, '|', last_mac) FROM cards WHERE status = 'active' AND last_mac IS NOT NULL ORDER BY id LIMIT 1").split('|');
+  const files = { login: { body: await get('ready-login.html') }, 'status.html': { body: await get('ready-status.html'), vars: { username: active[0], mac: active[1] } },
     'sn-config.js': { body: (await fetchText(BASE + '/' + TENANT + '/hotspot/sdk/config/' + key + '.js')).text }, [sdkName]: { body: (await fetchText(BASE + '/' + TENANT + '/hotspot/sdk/' + sdkName)).text } };
+  // خطوط التصميم من مجلد الصفحة على الجهاز
+  const fontNames = Array.from(new Set(files.login.body.match(/fonts\/[a-z0-9.-]+\.woff2/g) || []));
+  ok(fontNames.length === 4, 'the design font: four files on the device (' + fontNames.length + ')');
+  for (const f of fontNames) {
+    const r = await fetch(BASE + '/' + TENANT + '/hotspot/page/files/' + key + '/ready-' + f.replace('/', '--'));
+    files[f] = { body: Buffer.from(await r.arrayBuffer()) };
+    ok(r.status === 200 && files[f].body.length > 10000, f + ' served for the device (' + files[f].body.length + ' bytes)');
+  }
   const es5 = es5Errors({ 'ready-login.html': files.login.body, 'ready-status.html': files['status.html'].body, 'ready-alogin.html': await get('ready-alogin.html'), 'ready-logout.html': await get('ready-logout.html'), 'ready-error.html': await get('ready-error.html'), 'sn-config.js': files['sn-config.js'].body, [sdkName]: files[sdkName].body });
   if (es5) { ok(es5.length === 0, 'ready pages, sn-config.js and the library parse as ES5 ' + es5.join(' | ')); } else { console.log('  - espree not installed: ES5 parse skipped'); }
   const ctx = await newContext(browser);
@@ -407,9 +427,12 @@ async function readySuite(browser) {
   ok(w2.errors.length === 0 && w2.dialogs.length === 0, 'no alert, no errors');
   // صفحة الحالة: الوقت والرصيد من النظام
   const page3 = await ctx.newPage();
+  const fontFails = [];
+  page3.on('response', (r) => { if (/\/fonts\//.test(r.url()) && r.status() !== 200) { fontFails.push(r.url()); } });
   await page3.goto(HS + '/status.html');
   await page3.waitForTimeout(1500);
-  ok(await page3.evaluate(() => !document.getElementById('sn-stats').hidden), 'status page shows remaining time and data');
+  ok(fontFails.length === 0 && await page3.evaluate(() => document.fonts.check('16px "IBM Plex Sans Arabic"', 'مرحبا')), 'status page: the design font loaded from the device ' + fontFails.join(', '));
+  ok(await page3.evaluate(() => { const el = document.getElementById('sn-plan'); return !!el && el.textContent.trim() !== '' && !el.parentNode.parentNode.hidden; }), 'status page shows the package from the system');
   await ctx.close();
   await o.ctx.close();
 }

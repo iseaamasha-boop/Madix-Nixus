@@ -247,6 +247,7 @@ return static function (Router $r): void {
     $r->post('/routers/{id}/tasks', [RouterController::class, 'tasks'], ['perm' => 'routers.manage']);
     $r->post('/routers/{id}/key', [RouterController::class, 'regenerateKey'], ['perm' => 'routers.manage']);
     $r->post('/routers/{id}/import', [RouterController::class, 'import'], ['perm' => ['cards.import', 'subscribers.manage']]);
+    $r->post('/routers/{id}/push-cards', [RouterController::class, 'pushCards'], ['perm' => 'cards.manage']);
 
     // الأنفاق الآمنة لأجهزة MikroTik التي لا تملك عنواناً عاماً
     $r->get('/tunnels', [TunnelController::class, 'index'], ['perm' => 'routers.manage']);

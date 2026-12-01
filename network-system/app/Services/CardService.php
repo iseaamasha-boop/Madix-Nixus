@@ -6,6 +6,7 @@ namespace App\Services;
 use App\Core\Audit;
 use App\Core\Auth;
 use App\Core\DB;
+use App\Core\Settings;
 use RuntimeException;
 
 /**
@@ -228,6 +229,35 @@ final class CardService
         }
         Audit::log('session.disconnect', 'فصل جلسات الكرت ' . $card['username'], 'card', (int) $card['id']);
         return count($routers);
+    }
+
+    /** أجهزة MikroTik المفعّلة التي تعمل عليها الباقة: الأجهزة المحددة لها، أو كل الأجهزة المفعّلة */
+    public static function routersForCategory(int $categoryId): array
+    {
+        $active = array_map('intval', DB::column('SELECT id FROM routers WHERE is_active = 1 ORDER BY id'));
+        $allowed = array_map('intval', DB::column('SELECT router_id FROM category_routers WHERE category_id = ?', [$categoryId]));
+        return $allowed ? array_values(array_intersect($active, $allowed)) : $active;
+    }
+
+    /**
+     * الكروت الصالحة للاستخدام على جهاز وليست عليه بعد: غير موقوفة ولا منتهية ولا مستنفدة،
+     * وباقتها ودفعتها تعملان على هذا الجهاز، وغير المبيعة فقط إن كان الإعداد يقبلها.
+     * يعيد عددها ($count) أو معرّفاتها.
+     */
+    public static function missingOnRouter(int $routerId, bool $count = false): int|array
+    {
+        $statuses = Settings::bool('hotspot.allow_unsold') ? ['new', 'sold', 'active'] : ['sold', 'active'];
+        $where = 'c.is_disabled = 0 AND c.status IN (' . DB::in($statuses) . ') AND (c.expires_at IS NULL OR c.expires_at > ?)
+            AND NOT EXISTS (SELECT 1 FROM card_routers cr WHERE cr.card_id = c.id AND cr.router_id = ? AND cr.state = \'present\')
+            AND (NOT EXISTS (SELECT 1 FROM category_routers x WHERE x.category_id = c.category_id)
+                 OR EXISTS (SELECT 1 FROM category_routers x WHERE x.category_id = c.category_id AND x.router_id = ?))
+            AND (NOT EXISTS (SELECT 1 FROM batch_routers b WHERE b.batch_id = c.batch_id)
+                 OR EXISTS (SELECT 1 FROM batch_routers b WHERE b.batch_id = c.batch_id AND b.router_id = ?))';
+        $params = array_merge($statuses, [now(), $routerId, $routerId, $routerId]);
+        if ($count) {
+            return (int) DB::value('SELECT COUNT(*) FROM cards c WHERE ' . $where, $params);
+        }
+        return array_map('intval', DB::column('SELECT c.id FROM cards c WHERE ' . $where . ' ORDER BY c.id', $params));
     }
 
     /** رفع كروت إلى أجهزة MikroTik مسبقاً (تعمل حتى دون اتصال بالنظام) */

@@ -7,6 +7,7 @@ use App\Core\Audit;
 use App\Core\Auth;
 use App\Core\DB;
 use App\Core\HttpException;
+use App\Core\I18n;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\Settings;
@@ -15,6 +16,7 @@ use App\MikroTik\MikroTikException;
 use App\Services\HotspotAds;
 use App\Services\HotspotBundle;
 use App\Services\HotspotPage;
+use App\Services\HotspotThemes;
 use App\Services\HotspotPageDeploy;
 use App\Services\HotspotSdk;
 use App\Services\JobRunner;
@@ -53,6 +55,7 @@ final class HotspotPageController extends Controller
             'bundle' => $bundle, 'missing' => $custom || $bundle ? HotspotBundle::missingNow($custom) : [],
             'linkedPages' => $this->linkedPages($custom, $bundle), 'report' => (array) ($customSettings['report'] ?? []),
             'uploadLimits' => ['files' => max(1, (int) ini_get('max_file_uploads')), 'bytes' => $this->postMax()],
+            'cats' => DB::rows('SELECT id, name, price FROM categories WHERE is_active = 1 AND show_on_hotspot = 1 AND is_custom = 0 ORDER BY sort, price'),
         ]);
     }
 
@@ -89,15 +92,35 @@ final class HotspotPageController extends Controller
     private function readyInput(Request $request, array $current): array
     {
         $t = $request->str('template');
+        $color = $request->str('color');
+        $font = $request->str('font');
+        $cards = [];
+        foreach ((array) $request->input('cards', []) as $id => $x) {
+            if (is_array($x) && preg_match('/^\d{1,9}$/', (string) $id)) {
+                $cards[(string) $id] = ['on' => !empty($x['on']), 'badge' => trim((string) ($x['badge'] ?? '')), 'desc' => trim((string) ($x['desc'] ?? ''))];
+            }
+        }
         return [
             'template'    => isset(HotspotPage::TEMPLATES[$t]) ? $t : $current['template'],
             'name'        => trim($request->str('name')),
-            'color'       => HotspotPage::color($request->str('color') ?: ($request->str('color_any') ?: $current['color'])),
+            'tagline'     => trim($request->str('tagline')),
+            // «تلقائي»: لون التصميم نفسه
+            'color'       => $color === 'auto' ? '' : HotspotPage::color($color !== '' ? $color : ($request->str('color_any') ?: ($current['color'] ?: HotspotPage::COLORS[0]))),
+            'font'        => isset(HotspotThemes::FONTS[$font]) ? $font : '',
             'whatsapp'    => trim($request->str('whatsapp')),
+            'phone'       => trim($request->str('phone')),
+            'footer'      => trim(str_replace("\r", '', $request->str('footer'))),
+            'ticker'      => trim($request->str('ticker')),
             'show_prices' => $request->bool('show_prices'),
             'show_ads'    => $request->bool('show_ads'),
             'logo'        => $current['logo'],
+            'logo_plain'  => $request->bool('logo_plain'),
             'bg'          => $current['bg'],
+            'pay_on'      => $request->bool('pay_on'),
+            'pay_label'   => trim($request->str('pay_label')),
+            'pay_link'    => trim($request->str('pay_link')),
+            'pay_icon'    => $current['pay_icon'],
+            'cards'       => $cards,
         ];
     }
 
@@ -107,13 +130,32 @@ final class HotspotPageController extends Controller
         if ($s['name'] === '' || mb_strlen($s['name']) > 60) {
             $errors['name'] = 'اسم الشبكة مطلوب (حتى 60 حرفاً).';
         }
-        foreach (['name' => 'الاسم', 'whatsapp' => 'الواتساب'] as $k => $label) {
+        foreach (['tagline' => [80, 'الوصف'], 'ticker' => [160, 'نص الشريط'], 'footer' => [300, 'نص التذييل'], 'pay_label' => [40, 'نص زر الدفع']] as $k => [$max, $label]) {
+            if (mb_strlen($s[$k]) > $max) {
+                $errors[$k] = $label . ': حتى ' . $max . ' حرفاً.';
+            }
+        }
+        $texts = ['name' => 'الاسم', 'tagline' => 'الوصف', 'whatsapp' => 'الواتساب', 'phone' => 'الهاتف', 'footer' => 'نص التذييل', 'ticker' => 'نص الشريط', 'pay_label' => 'نص زر الدفع', 'pay_link' => 'رابط زر الدفع'];
+        foreach ($texts as $k => $label) {
             if (HotspotPage::hasServletSyntax((string) $s[$k])) {
                 $errors[$k] = $label . ': لا يمكن استخدام $( لأن جهاز MikroTik يقرؤها متغيراً.';
             }
         }
+        foreach ($s['cards'] as $x) {
+            if (HotspotPage::hasServletSyntax($x['badge'] . $x['desc'])) {
+                $errors['cards'] = 'البطاقات: لا يمكن استخدام $( لأن جهاز MikroTik يقرؤها متغيراً.';
+            } elseif (mb_strlen($x['badge']) > 24 || mb_strlen($x['desc']) > 160) {
+                $errors['cards'] = 'البطاقات: الشارة حتى 24 حرفاً والوصف حتى 160 حرفاً.';
+            }
+        }
         if ($s['whatsapp'] !== '' && HotspotPage::whatsappDigits($s['whatsapp']) === '') {
             $errors['whatsapp'] = 'رقم الواتساب غير صالح.';
+        }
+        if ($s['phone'] !== '' && HotspotPage::phoneDigits($s['phone']) === '') {
+            $errors['phone'] = 'رقم الهاتف غير صالح.';
+        }
+        if (($s['pay_on'] || $s['pay_link'] !== '') && !isset($errors['pay_link']) && !HotspotThemes::safeLink($s['pay_link'])) {
+            $errors['pay_link'] = 'رابط زر الدفع: رابط يبدأ بـ https:// أو http:// أو رقم هاتف tel:.';
         }
         return $errors;
     }
@@ -127,13 +169,14 @@ final class HotspotPageController extends Controller
             return $this->backWithErrors($request, $errors, '/hotspot/page');
         }
         $s['whatsapp'] = HotspotPage::whatsappDigits($s['whatsapp']);
-        foreach (['logo' => ['logo', 512 * 1024, 192], 'bg' => ['bg', 3 * 1048576, 1280]] as $field => [$prefix, $max, $edge]) {
+        $s['phone'] = HotspotPage::phoneDigits($s['phone']);
+        foreach (['logo' => ['logo', 512 * 1024, 192], 'bg' => ['bg', 3 * 1048576, 1280], 'pay_icon' => ['pay', 256 * 1024, 96]] as $field => [$prefix, $max, $edge]) {
             if ($request->uploadError($field) !== null) {
                 return $this->backWithErrors($request, [$field => $this->imageError($field)], '/hotspot/page');
             }
             $file = $request->file($field);
             if ($file) {
-                $saved = HotspotPage::saveImage($file, $prefix, $max, $edge, $field === 'logo' ? HotspotPage::LOGO_MAX : 400 * 1024);
+                $saved = HotspotPage::saveImage($file, $prefix, $max, $edge, match ($field) { 'logo' => HotspotPage::LOGO_MAX, 'pay_icon' => HotspotPage::ICON_MAX, default => 400 * 1024 });
                 if ($saved === null) {
                     return $this->backWithErrors($request, [$field => $this->imageError($field)], '/hotspot/page');
                 }
@@ -153,9 +196,11 @@ final class HotspotPageController extends Controller
 
     private function imageError(string $field): string
     {
-        return $field === 'logo'
-            ? 'الشعار يجب أن يكون صورة PNG أو JPG أو WEBP بحجم لا يتجاوز 512KB.'
-            : 'الخلفية يجب أن تكون صورة PNG أو JPG أو WEBP بحجم لا يتجاوز 3MB.';
+        return match ($field) {
+            'logo' => 'الشعار يجب أن يكون صورة PNG أو JPG أو WEBP بحجم لا يتجاوز 512KB.',
+            'pay_icon' => 'أيقونة زر الدفع يجب أن تكون صورة PNG أو JPG أو WEBP بحجم لا يتجاوز 256KB.',
+            default => 'الخلفية يجب أن تكون صورة PNG أو JPG أو WEBP بحجم لا يتجاوز 3MB.',
+        };
     }
 
     /** معاينة حيّة: الصفحة بقيم MikroTik تجريبية وبيانات الشبكة (الأسعار والإعلانات)، بلا اتصال بأي جهاز */
@@ -175,16 +220,26 @@ final class HotspotPageController extends Controller
         } elseif ($request->bool('remove_logo')) {
             $logo = null;
         }
-        $bgUrl = $s['template'] === 'photo' && !$request->bool('remove_bg') ? HotspotPage::uploadUrl($s['bg']) : null;
+        $bgUrl = !$request->bool('remove_bg') ? HotspotPage::uploadUrl($s['bg']) : null;
         $bg = $request->file('bg');
-        if ($s['template'] === 'photo' && $bg && ($bytes = HotspotPage::imageBytes($bg, 3 * 1048576, 1280, 400 * 1024)) !== null) {
+        if ($bg && ($bytes = HotspotPage::imageBytes($bg, 3 * 1048576, 1280, 400 * 1024)) !== null) {
             $bgUrl = 'data:image/' . ($bytes[1] === 'png' ? 'png' : 'jpeg') . ';base64,' . base64_encode($bytes[0]);
         }
-        $files = HotspotPage::readyFiles($s, $logo, $bgUrl);
+        $icon = !$request->bool('remove_pay_icon') ? HotspotPage::payIconFile($s['pay_icon']) : null;
+        $file = $request->file('pay_icon');
+        if ($file && ($bytes = HotspotPage::imageBytes($file, 256 * 1024, 96, HotspotPage::ICON_MAX)) !== null) {
+            $icon = ['pay.' . $bytes[1], $bytes[0]];
+        }
+        // معاينة زر الدفع قبل اكتمال رابطه
+        if ($s['pay_on'] && !HotspotThemes::safeLink($s['pay_link'])) {
+            $s['pay_link'] = 'https://example.com/';
+        }
+        $files = HotspotPage::readyFiles($s, $logo, $bgUrl, $icon);
         $page = in_array($request->str('page'), ['login', 'status', 'alogin', 'logout', 'error'], true) ? $request->str('page') : 'login';
         $html = HotspotPage::previewDocument($files, $page . '.html', $logo, $this->previewData(), $this->stayUrl());
-        return json_response([
-            'ok' => true, 'html' => $html, 'sizes' => HotspotPage::sizes($files), 'errors' => $errors,
+        // الصفحة كما يراها المشترك (لا تُترجم في الوضع الإنجليزي)، ورسائل الأخطاء بلغة اللوحة
+        return $this->customerJson([
+            'ok' => true, 'html' => $html, 'sizes' => HotspotPage::sizes($files), 'errors' => array_map([I18n::class, 't'], $errors),
             'budget' => ['login' => HotspotPage::LOGIN_BUDGET, 'folder' => HotspotPage::FOLDER_BUDGET],
         ]);
     }
