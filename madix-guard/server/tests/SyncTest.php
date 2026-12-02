@@ -189,6 +189,19 @@ final class SyncTest extends TestCase
         $this->assertThrows(\InvalidArgumentException::class, fn () => $this->app->devices()->updateSettings($phone->id, ['wipe_packages' => 'not a package']));
     }
 
+    public function testPartialStatusKeepsEarlierFields(): void
+    {
+        $phone = Phone::paired($this->app);
+        $phone->sync(['status' => ['battery' => 80, 'device_owner' => true, 'sims' => [['carrier' => 'Jawwal']], 'tracking' => 30]]);
+        $phone->sync();
+        $phone->sync(['status' => ['battery' => 79, 'sims' => [], 'tracking' => 0]]);
+        $s = json_decode($this->app->devices()->find($phone->id)['status_json'], true);
+        $this->assertSame(79, $s['battery']);
+        $this->assertTrue($s['device_owner'], 'kept from the first sync');
+        $this->assertSame([], $s['sims'], 'an empty SIM list replaces the old one');
+        $this->assertSame(0, $s['tracking']);
+    }
+
     public function testStatusIsSanitized(): void
     {
         $phone = Phone::paired($this->app);

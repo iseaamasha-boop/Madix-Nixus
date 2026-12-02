@@ -156,7 +156,11 @@ final class Panel
         $device = $this->deviceOr404($r);
         $id = (int) $device['id'];
         $pair = $this->session->get('pair');
-        $showPair = is_array($pair) && (int) $pair['device'] === $id && (int) $pair['exp'] > $this->app->clock->now();
+        $showPair = is_array($pair) && (int) $pair['device'] === $id && (int) $pair['exp'] > $this->app->clock->now()
+            && $this->app->db->value('SELECT used_at FROM pairing_codes WHERE code_hash = ?', [hash('sha256', (string) $pair['code'])]) === null;
+        if (is_array($pair) && (int) $pair['device'] === $id && !$showPair) {
+            $this->session->remove('pair');
+        }
         return $this->page('device', [
             'title' => $device['name'],
             'device' => $device,
@@ -254,7 +258,8 @@ final class Panel
             $ok = false;
         }
         if ($r->wantsJson()) {
-            return Response::json(['ok' => $ok, 'message' => $msg], $ok ? 200 : 422);
+            // Refusals are a normal answer for the page (not an HTTP error), so the browser console stays clean.
+            return Response::json(['ok' => $ok, 'message' => $msg]);
         }
         return $this->back('/devices/' . $device['id'], $ok ? 'ok' : 'error', $msg);
     }

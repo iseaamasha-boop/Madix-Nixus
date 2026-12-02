@@ -280,10 +280,13 @@ final class Devices
     {
         $clean = self::cleanStatus($status);
         $data = [
-            'status_json' => json_out($clean),
             'last_seen_at' => $now,
             'last_ip' => $ip,
         ];
+        if ($clean) {
+            // A sync may carry only part of the status: keep what the phone reported before.
+            $data['status_json'] = json_out(array_replace(json_in($device['status_json'] ?? null) ?? [], $clean));
+        }
         foreach (['manufacturer' => 64, 'model' => 64, 'android' => 16, 'app_version' => 32] as $k => $len) {
             if (isset($clean[$k])) {
                 $data[$k] = self::short($clean[$k], $len);
