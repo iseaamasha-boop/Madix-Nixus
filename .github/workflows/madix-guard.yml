@@ -1,0 +1,130 @@
+name: madix-guard
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "madix-guard/**"
+      - ".github/workflows/madix-guard.yml"
+  pull_request:
+    paths:
+      - "madix-guard/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  server-tests:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_mysql, mbstring, sodium, gd, curl, zip
+          coverage: none
+      - name: Wait for MariaDB
+        run: |
+          for i in $(seq 1 30); do
+            mysql -h127.0.0.1 -P3306 -uroot -proot -e "SELECT 1" && break
+            sleep 2
+          done
+      - name: Run server tests
+        working-directory: madix-guard/server
+        env:
+          GUARD_TEST_HOST: 127.0.0.1
+          GUARD_TEST_PORT: "3306"
+          GUARD_TEST_USER: root
+          GUARD_TEST_PASS: root
+          GUARD_TEST_SOCKET: ""
+        run: php tests/run.php
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('madix-guard/android/**/*.gradle*', 'madix-guard/android/gradle/libs.versions.toml') }}
+      - name: Unit tests
+        working-directory: madix-guard/android
+        run: ./gradlew testDebugUnitTest --no-daemon --console=plain
+      - name: Lint
+        working-directory: madix-guard/android
+        run: ./gradlew lintRelease --no-daemon --console=plain
+      - name: Build release APK
+        working-directory: madix-guard/android
+        env:
+          MADIX_KEYSTORE_FILE: ${{ secrets.MADIX_KEYSTORE_FILE }}
+          MADIX_KEYSTORE_PASSWORD: ${{ secrets.MADIX_KEYSTORE_PASSWORD }}
+          MADIX_KEY_ALIAS: ${{ secrets.MADIX_KEY_ALIAS }}
+          MADIX_KEY_PASSWORD: ${{ secrets.MADIX_KEY_PASSWORD }}
+        run: |
+          # Decode the keystore from a base64 secret when provided (signed release); otherwise a debug key is used.
+          if [ -n "${{ secrets.MADIX_KEYSTORE_B64 }}" ]; then
+            echo "${{ secrets.MADIX_KEYSTORE_B64 }}" | base64 -d > madix-release.keystore
+            echo "MADIX_KEYSTORE_FILE=madix-release.keystore" >> "$GITHUB_ENV"
+          fi
+          ./gradlew assembleRelease --no-daemon --console=plain
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MadixGuard-apk
+          path: madix-guard/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+  installer:
+    runs-on: ubuntu-latest
+    needs: [server-tests]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build single-file installer
+        run: bash madix-guard/deploy/build.sh madix-guard-vps.sh
+      - name: Check it is a valid bash script
+        run: bash -n madix-guard-vps.sh
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: madix-guard-vps
+          path: madix-guard-vps.sh
+          if-no-files-found: error
+
+  release:
+    runs-on: ubuntu-latest
+    needs: [android, installer]
+    if: startsWith(github.ref, 'refs/tags/guard-v')
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: MadixGuard-apk, path: dist }
+      - uses: actions/download-artifact@v4
+        with: { name: madix-guard-vps, path: dist }
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/app-release.apk
+            dist/madix-guard-vps.sh
+          fail_on_unmatched_files: true
