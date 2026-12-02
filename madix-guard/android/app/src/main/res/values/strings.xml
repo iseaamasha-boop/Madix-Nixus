@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MADIX Guard</string>
+
+    <string name="admin_description">يحمي الجهاز من الحذف وإعادة الضبط ويتيح تتبعه والتحكم به عن بُعد لمالكه.</string>
+    <string name="admin_disable_warning">إلغاء هذه الصلاحية يوقف حماية الجهاز وتتبعه. لا تفعل ذلك إلا إذا كنت مالك الجهاز.</string>
+
+    <string name="channel_service">خدمة الحماية</string>
+    <string name="channel_service_desc">تبقي حماية الجهاز وتتبعه يعملان.</string>
+    <string name="notif_normal">الحماية تعمل.</string>
+    <string name="notif_guard">وضع الحراسة يعمل.</string>
+    <string name="notif_active">الحماية النشطة تعمل.</string>
+
+    <string name="pair_intro">اربط هذا الجهاز بحسابك في لوحة التحكم لتتبعه والتحكم به.</string>
+    <string name="pair_server">عنوان الخادم</string>
+    <string name="pair_code">رمز الربط</string>
+    <string name="pair_button">ربط الجهاز</string>
+    <string name="pair_hint">افتح لوحة التحكم ← أضف جهازاً، وامسح رمز QR أو اكتب الرمز الظاهر.</string>
+
+    <string name="status_connected">مرتبط بـ %1$s</string>
+    <string name="status_mode">الوضع الحالي: %1$s</string>
+    <string name="status_protected">الحماية تعمل في الخلفية وعند إعادة التشغيل.</string>
+    <string name="status_footer">يبقى هذا التطبيق ظاهراً عمداً؛ الحماية من صلاحياته لا من إخفائه.</string>
+
+    <string name="mode_normal">عادي</string>
+    <string name="mode_guard">حراسة</string>
+    <string name="mode_silent">سرقة صامت</string>
+    <string name="mode_lost">سرقة ظاهر</string>
+
+    <string name="owner_title">فعّل صلاحية «مالك الجهاز» (أقوى حماية)</string>
+    <string name="owner_steps">هذه الخطوة تُجرى مرة واحدة من كمبيوتر، ويجب ألا يكون على الجهاز أي حساب Google وقت التفعيل:\n1) فعّل «خيارات المطوّر» ثم «تصحيح USB».\n2) وصّل الجهاز بالكمبيوتر ونفّذ الأمر:</string>
+    <string name="owner_note">بعدها يمنع التطبيق حذفه، وإعادة الضبط، ووضع الطيران، والوضع الآمن. ثم أعد حساب Google.</string>
+
+    <string name="perms_title">الأذونات المطلوبة</string>
+    <string name="perm_location">الموقع</string>
+    <string name="perm_background">الموقع في الخلفية (طوال الوقت)</string>
+    <string name="perm_camera">الكاميرا (صورة الدخيل)</string>
+    <string name="perm_sms">الرسائل SMS (التحكم بلا إنترنت)</string>
+    <string name="perm_phone">الهاتف والشريحة</string>
+    <string name="perm_owner">مالك الجهاز</string>
+    <string name="perms_grant">منح الأذونات</string>
+    <string name="perms_battery">استثناء من توفير البطارية</string>
+    <string name="perms_system_settings">فتح إعدادات التطبيق (الموقع «طوال الوقت»)</string>
+
+    <string name="lost_default">هذا الجهاز مسروق ومُراقب. أعده إلى صاحبه.</string>
+    <string name="lost_contact">للتواصل: %1$s</string>
+</resources>
